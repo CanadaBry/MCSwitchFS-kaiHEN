@@ -4,7 +4,7 @@
 // (same process). If the FS server or the kernel keys anything off the
 // sending thread / its TLS context, every state diff we ran is blind to it.
 // This probe builds the OpenCodeFileSystem packet for the copied Loader root
-// and executes the bare-send wrapper (sdk+0x168C54, byte-verified in wire.mjs)
+// and executes the bare-send wrapper (sdk+0x1756b4, byte-verified in wire.mjs)
 // on a raw kernel thread through the wave frame machinery:
 //   transport 0      -> thread context is the difference; parse the reply
 //   transport 0xF601 -> the session is closed for every thread: server-side

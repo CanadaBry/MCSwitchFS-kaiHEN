@@ -104,7 +104,7 @@ export function bareSendTransport(handle, pkt) {
     // (buffer, size, handle) — verified live on the console (probe-swapped:
     // (buf,size,handle) transports 0; S1's (handle,buf,size) gets 0xCC01),
     // and it is how the reference calls it (session.cjs call('send', base,
-    // 4096, handle) -> svc #0x22; ret at sdk+0x168C54).
+    // 4096, handle) -> svc #0x22; ret at the bare-send wrapper offset).
     return Number(call_rop(sdk_base + BigInt(BARE_SEND_OFFSET),
         pkt, 0x1000n, BigInt(handle))) >>> 0;
 }
