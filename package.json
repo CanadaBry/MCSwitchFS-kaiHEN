@@ -8,6 +8,7 @@
     "build": "node tools/build.mjs",
     "persist:build": "node tools/persist-build.mjs",
     "persist": "node tools/persist-send.mjs --files dist/persist/files.json",
+    "package": "node tools/package-release.mjs",
     "send": "node tools/send.mjs",
     "session": "node tools/session.mjs",
     "relay": "node tools/log-receiver.mjs",

@@ -69,6 +69,19 @@ The deploy streams four files to the runner, validates the whole set in RAM befo
 
 The pinned bedrop runner is verified by sha256 at build time; the deployed `main.js` stays byte-identical to the stock runner everywhere except the spliced save-first gate, and the runner's own listener code is never modified.
 
+#### Build and release
+
+`build.sh` is the one entry point for local builds:
+
+```bash
+./build.sh            # test build: loader + chain + SD tree + persist set
+./build.sh release    # test build + the release artifact (folder + zip)
+./build.sh check      # lint, style and tests
+./build.sh clean      # remove dist/ and .build/
+```
+
+`./build.sh release` assembles the self-contained artifact under `.build/release/` — README.md, the `sdcard/` tree, the `persist/` set, the kaiHEN `licenses/` and the license texts — re-verifies the persist set against its marker, and zips it as `MCSwitchFS-kaiHEN-v<version>.zip` (deterministic bytes: same inputs, same zip). Upload that zip as the GitHub release asset. It needs the kaiHEN **20261201** release unpacked next to this repository (see Requirements) and the bedrop checkout next to it for the persist build.
+
 #### Controls
 
 - **B** or **Cancel**: finish the current wave, clean up, then stop without starting more waves or attempts
