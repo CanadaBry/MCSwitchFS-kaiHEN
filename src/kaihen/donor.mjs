@@ -42,13 +42,14 @@ export async function prepareDonor(context, files) {
     for (const name of CHECK_NAMES) {
         const reply = savePathPacket(context, handle, 7, name);
         check(reply.transport === 0,
-            "donor preflight '" + name + "' transport " + hex(reply.transport));
+              "donor preflight '" + name + "' transport " + hex(reply.transport));
+
         if (reply.result === 0) {
             check(["main", "main.npdm"].includes(name),
-                "donor root unexpectedly contains /" + name);
+                  "donor root unexpectedly contains /" + name);
         } else {
             check(canonical(reply.result) === 0x202,
-                "donor preflight '" + name + "' failed: " + hex(reply.result));
+                  "donor preflight '" + name + "' failed: " + hex(reply.result));
             donor.checkedAbsent.push(name);
         }
     }
@@ -61,12 +62,13 @@ export async function prepareDonor(context, files) {
     for (const name of ["main.npdm", "main"]) {
         const bytes = files[name];
         check(bytes && bytes.length > 0 && bytes.length <= 0x100000,
-            "donor file " + name + " has no content");
+              "donor file " + name + " has no content");
 
         let stale = false;
         const exists = savePathPacket(context, handle, 7, name);
         check(exists.transport === 0,
-            "donor existence '" + name + "' transport " + hex(exists.transport));
+              "donor existence '" + name + "' transport " + hex(exists.transport));
+
         if (exists.result === 0) {
             const opened = savePathPacket(context, handle, 8, name, [1, 0, 0, 0]);
             const child = oneMovedHandle(opened, "donor reuse open /" + name);
@@ -75,8 +77,8 @@ export async function prepareDonor(context, files) {
                 const sizeReply = cmifSend(child, {pkt: slots.pkt2, cmd: 4,
                     input: [], rawWords: 8});
                 requireOk(sizeReply, "donor reuse size /" + name);
-                const size = readU64LE(
-                    readNative(slots.pkt2 + BigInt(sizeReply.dataAt), 8), 0);
+                const size = readU64LE(readNative(slots.pkt2 + BigInt(sizeReply.dataAt), 8), 0);
+
                 // A retained donor from an older payload or kaiHEN build can
                 // have a different length. The pair is ours alone, so it goes
                 // through the stale path (remove + re-create) instead of
@@ -93,22 +95,26 @@ export async function prepareDonor(context, files) {
             } finally {
                 closeHandle(child);
             }
+
             if (stale) {
                 const removed = savePathPacket(context, handle, 1, name);
                 requireOk(removed, "stale donor removal /" + name);
                 const commit = cmifSend(handle,
-                    {pkt: arenaSlots(context).pkt, cmd: 10, input: [], rawWords: 8});
+                                        {pkt: arenaSlots(context).pkt, cmd: 10, input: [], rawWords: 8});
                 requireOk(commit, "stale donor removal commit");
                 const gone = savePathPacket(context, handle, 7, name);
                 check(canonical(gone.result) === 0x202,
-                    "stale donor /" + name + " still exists: " + hex(gone.result));
+                      "stale donor /" + name + " still exists: " + hex(gone.result));
                 await khLog("donor /" + name + " removed (stale)");
             }
         }
-        if (donor.files.some(f => f.name === name)) continue;
+
+        if (donor.files.some(f => f.name === name)) {
+            continue;
+        }
 
         const created = savePathPacket(context, handle, 0, name,
-            [0, 0, 0, 0, 0, 0, 0, 0].concat(u64Bytes(BigInt(bytes.length))));
+                                       [0, 0, 0, 0, 0, 0, 0, 0].concat(u64Bytes(BigInt(bytes.length))));
         requireOk(created, "donor create /" + name);
         const entry = {name, size: bytes.length, bytes, created: true};
         donor.files.push(entry);
@@ -121,7 +127,7 @@ export async function prepareDonor(context, files) {
                 await writeSaveChunk(context, child, at, part);
             }
             check(await saveFileMatches(context, child, bytes),
-                "donor /" + name + " readback differs");
+                  "donor /" + name + " readback differs");
             entry.verified = true;
         } finally {
             closeHandle(child);
@@ -178,8 +184,11 @@ async function saveFileMatches(context, handle, expected) {
     for (let at = 0; at < expected.length; at += 0x10000) {
         const size = Math.min(0x10000, expected.length - at);
         const chunk = await readSaveChunk(context, handle, at, size);
-        for (let i = 0; i < size; i++)
-            if (chunk[i] !== expected[at + i]) return false;
+        for (let i = 0; i < size; i++) {
+            if (chunk[i] !== expected[at + i]) {
+                return false;
+            }
+        }
     }
     return true;
 }
@@ -197,17 +206,24 @@ const REMOVE_DONOR_FILES = false;
 export async function cleanupDonor(context) {
     const donor = context.donor;
     check(donor && donor.ready, "donor settle requires a ready donor");
-    if (donor.cleanedUp) return {cleanedUp: true, retained: true};
+
+    if (donor.cleanedUp) {
+        return {cleanedUp: true, retained: true};
+    }
+
     check(!context.worker || context.worker.joined,
-        "donor settle requires the completed launch and an idle worker");
+          "donor settle requires the completed launch and an idle worker");
     const mount = runtime.openMount(donor.mount || "save");
     check(mount && mount.handle,
-        "could not clone the mounted save to verify the donor");
+          "could not clone the mounted save to verify the donor");
     const handle = mount.handle;
     const kept = [];
     try {
         for (const item of donor.files) {
-            if (item.removed) continue;
+            if (item.removed) {
+                continue;
+            }
+
             check(item.verified, "donor file /" + item.name + " was never verified");
             const opened = savePathPacket(context, handle, 8, item.name, [1, 0, 0, 0]);
             const child = oneMovedHandle(opened, "donor verify /" + item.name);
@@ -216,15 +232,20 @@ export async function cleanupDonor(context) {
                 const sizeReply = cmifSend(child, {pkt: slots.pkt2, cmd: 4,
                     input: [], rawWords: 8});
                 requireOk(sizeReply, "donor size /" + item.name);
-                const size = readU64LE(
-                    readNative(slots.pkt2 + BigInt(sizeReply.dataAt), 8), 0);
+                const size = readU64LE(readNative(slots.pkt2 + BigInt(sizeReply.dataAt), 8), 0);
                 check(size === BigInt(item.size),
-                    "donor /" + item.name + " changed");
+                      "donor /" + item.name + " changed");
                 check(await saveFileMatches(context, child, item.bytes),
-                    "donor /" + item.name + " content changed");
-            } finally { closeHandle(child); }
+                      "donor /" + item.name + " content changed");
+            } finally {
+                closeHandle(child);
+            }
             kept.push(item.name);
-            if (!REMOVE_DONOR_FILES) continue;
+
+            if (!REMOVE_DONOR_FILES) {
+                continue;
+            }
+
             const removed = savePathPacket(context, handle, 1, item.name);
             requireOk(removed, "donor remove /" + item.name);
             const committed = cmifSend(handle, {pkt: arenaSlots(context).pkt,
@@ -232,7 +253,7 @@ export async function cleanupDonor(context) {
             requireOk(committed, "donor cleanup commit");
             const gone = savePathPacket(context, handle, 7, item.name);
             check(canonical(gone.result) === 0x202,
-                "donor /" + item.name + " still exists");
+                  "donor /" + item.name + " still exists");
             item.removed = true;
         }
     } finally {

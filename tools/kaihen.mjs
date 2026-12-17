@@ -19,10 +19,8 @@ import net from "node:net";
 import path from "node:path";
 import crypto from "node:crypto";
 import {confirmBrickRisk} from "./confirm-brick-risk.mjs";
-import {fileURLToPath} from "node:url";
 import {buildPayload, ROOT} from "./bundle.mjs";
 
-const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
 // ROOT is the repo root; the default ship sits NEXT TO the repo
 // (../kaiHEN-20261201), per the README.
 const DEFAULT_SHIP = path.join(ROOT, "..", "kaiHEN-20261201");
@@ -83,41 +81,67 @@ function parse(args) {
     for (let i = 0; i < args.length; i++) {
         const arg = args[i];
         const value = () => {
-            if (++i === args.length) usage(1);
+            if (++i === args.length) {
+                usage(1);
+            }
+
             return args[i];
         };
-        if (arg === "--help" || arg === "-h") usage(0);
-        else if (arg === "--dir") options.ship = path.resolve(value());
-        else if (arg === "--force") options.force = true;
-        else if (arg === "--status-only") options.statusOnly = true;
-        else if (arg === "--yes" || arg === "-y") options.assumedYes = true;
-        else if (arg === "--skip") {
+
+        if (arg === "--help" || arg === "-h") {
+            usage(0);
+        } else if (arg === "--dir") {
+            options.ship = path.resolve(value());
+        } else if (arg === "--force") {
+            options.force = true;
+        } else if (arg === "--status-only") {
+            options.statusOnly = true;
+        } else if (arg === "--yes" || arg === "-y") {
+            options.assumedYes = true;
+        } else if (arg === "--skip") {
             options.skip = value().split(",")
                 .map(name => name.trim()).filter(Boolean);
             options.skipExplicit = true;
-        }
-        else if (arg === "--probes") options.runProbes = true;
-        else if (arg === "--dx") options.runDx = true;
-        else if (arg === "--no-libs") options.libs = false;
-        else if (arg === "--no-system") options.system = false;
-        else if (arg === "--no-hbmenu") options.hbmenu = false;
-        else if (arg === "--no-programs") options.programs = false;
-        else if (arg === "--no-stage") options.noStage = true;
-        else if (!options.console && /^\d+\.\d+\.\d+\.\d+$/.test(arg))
+        } else if (arg === "--probes") {
+            options.runProbes = true;
+        } else if (arg === "--dx") {
+            options.runDx = true;
+        } else if (arg === "--no-libs") {
+            options.libs = false;
+        } else if (arg === "--no-system") {
+            options.system = false;
+        } else if (arg === "--no-hbmenu") {
+            options.hbmenu = false;
+        } else if (arg === "--no-programs") {
+            options.programs = false;
+        } else if (arg === "--no-stage") {
+            options.noStage = true;
+        } else if (!options.console && /^\d+\.\d+\.\d+\.\d+$/.test(arg)) {
             options.console = arg;
-        else usage(1);
+        } else {
+            usage(1);
+        }
     }
-    if (!options.console) usage(1);
+
+    if (!options.console) {
+        usage(1);
+    }
+
     if (!options.skipExplicit) {
         // Default to the safe path: the TS/SR/SB diagnostics and the DX
         // experiments each break the loader copy the bootstrap needs (see
         // usage). Opt back in with --probes / --dx.
         options.skip = ["dx", "probes"];
-        if (options.runProbes)
+
+        if (options.runProbes) {
             options.skip = options.skip.filter(name => name !== "probes");
-        if (options.runDx)
+        }
+
+        if (options.runDx) {
             options.skip = options.skip.filter(name => name !== "dx");
+        }
     }
+
     return options;
 }
 
@@ -126,7 +150,10 @@ function send(host, port, code, label) {
         const chunks = [];
         let settled = false;
         const finish = () => {
-            if (settled) return;
+            if (settled) {
+                return;
+            }
+
             settled = true;
             resolve(Buffer.concat(chunks).toString());
         };
@@ -192,7 +219,10 @@ async function resolveShipFile(ship, name) {
     for (const relative of shipFiles[name]) {
         const source = path.join(ship, relative);
         const present = await fsp.access(source).then(() => true, () => false);
-        if (present) return source;
+
+        if (present) {
+            return source;
+        }
     }
     return null;
 }
@@ -207,21 +237,28 @@ async function manifestFor(options) {
     const skipped = [];
     for (const name of names) {
         const source = await resolveShipFile(options.ship, name);
+
         if (!source) {
-            if (REQUIRED_FILES.includes(name))
+            if (REQUIRED_FILES.includes(name)) {
                 throw Error(`Missing ${name} (tried ${shipFiles[name]
                     .join(", ")} under ${options.ship})`);
+            }
+
             skipped.push(name);
             continue;
         }
+
         const bytes = await fsp.readFile(source);
         files.push({name, path: sdPath[name],
             source, size: bytes.length,
             sha256: crypto.createHash("sha256").update(bytes).digest("hex")});
     }
-    if (skipped.length)
+
+    if (skipped.length) {
         console.error(`-- warning: not in this ship folder, skipping: ` +
             `${skipped.join(", ")} --`);
+    }
+
     return files;
 }
 
@@ -264,8 +301,18 @@ function base64Encode(bytes) {
         const b0 = bytes[i], b1 = i + 1 < bytes.length ? bytes[i + 1] : 0,
             b2 = i + 2 < bytes.length ? bytes[i + 2] : 0;
         out += B64[b0 >> 2] + B64[(b0 & 3) << 4 | b1 >> 4];
-        if (i + 1 < bytes.length) out += B64[(b1 & 15) << 2 | b2 >> 6]; else out += "=";
-        if (i + 2 < bytes.length) out += B64[b2 & 63]; else out += "=";
+
+        if (i + 1 < bytes.length) {
+            out += B64[(b1 & 15) << 2 | b2 >> 6];
+        } else {
+            out += "=";
+        }
+
+        if (i + 2 < bytes.length) {
+            out += B64[b2 & 63];
+        } else {
+            out += "=";
+        }
     }
     return out;
 }
@@ -301,10 +348,16 @@ async function beginSink(host, port, files) {
             .reduce((sum, item) => sum + item.size, 0)
     }));
     const reply = await send(host, port, sinkPayload(manifestFiles, total),
-        "sink-manifest");
-    if (/KH-SINK malloc failed/.test(reply)) return false;
-    if (!/KH-SINK (ready|exists)/.test(reply))
+                             "sink-manifest");
+
+    if (/KH-SINK malloc failed/.test(reply)) {
+        return false;
+    }
+
+    if (!/KH-SINK (ready|exists)/.test(reply)) {
         throw Error("Sink did not initialize; see log above");
+    }
+
     return true;
 }
 
@@ -314,23 +367,30 @@ async function sendChunks(host, port, file) {
     for (let at = 0; at < bytes.length; at += CHUNK) {
         const part = bytes.subarray(at, at + CHUNK);
         const reply = await send(host, port, chunkPayload(base64Encode(part)),
-            `chunk ${file.name}`);
-        if (/Error in payload|TypeError/.test(reply))
+                                 `chunk ${file.name}`);
+
+        if (/Error in payload|TypeError/.test(reply)) {
             throw Error(`chunk (${file.name} @${at}) failed on console: ` +
                 `${reply.match(/Error in payload.*/)?.[0] ?? reply.slice(-200)}`);
+        }
+
         const wrote = Number(reply.match(/KH-SINK (\d+)/)?.[1] ?? -1);
-        if (wrote < 0)
+
+        if (wrote < 0) {
             throw Error(`chunk (${file.name} @${at}): ` +
                 `no KH-SINK progress in reply`);
+        }
     }
 }
 
 async function main() {
     const options = parse(process.argv.slice(2));
+
     if (!(await confirmBrickRisk(options.assumedYes, "kaiHEN tool"))) {
         process.exitCode = 1;
         return;
     }
+
     // manifestFor resolves the release shape (20261201 sdcard/, the older
     // flat one, or our SD-shaped layout) and throws if a chain-critical file
     // is missing.
@@ -349,10 +409,9 @@ async function main() {
             .update(built.payload, "utf8").digest("hex"),
         optional: true});
     const total = files.reduce((sum, file) => sum + file.size, 0);
-    const manifestSource = `globalThis.__KH_MANIFEST = ${JSON.stringify(
-        Object.fromEntries(files.map(file => [file.name,
-            {path: file.path, size: file.size,
-                ...(file.optional ? {optional: true} : {})}])))};`;
+    const manifestSource = `globalThis.__KH_MANIFEST = ${JSON.stringify(Object.fromEntries(files.map(file => [file.name,
+        {path: file.path, size: file.size,
+            ...(file.optional ? {optional: true} : {})}])))};`;
     const port = 9026;
 
     console.log(`-- kaiHEN launcher: ${options.console}:${port} --`);
@@ -362,81 +421,97 @@ async function main() {
     // 1. Manifest + status probe through the full bundle in status mode.
     console.log(`-- kaihen payload: ${built.bytes} bytes --`);
     await send(options.console, port,
-        `(globalThis.__KH_MODE='status');${manifestSource}`, "manifest");
+               `(globalThis.__KH_MODE='status');${manifestSource}`, "manifest");
+
     if (options.noStage) {
         // Skip the SD status probe and any staging entirely: files must
         // already be on the card; the bootstrap stage's own presence
         // checks are the last-line guard.
         console.log("-- staging skipped (--no-stage) --");
     } else {
-    const status = await send(options.console, port, built.payload, "status");
-    if (/KH: NO SESSION/.test(status))
-        throw Error("No promoted CivSwitchFS session; run the main payload first.");
+        const status = await send(options.console, port, built.payload, "status");
 
-    const okCount = files.filter(file =>
-        sdStatusLine(file.name).test(status)).length;
-    if (okCount === files.length && !options.force) {
-        console.log("-- SD card already has every file; skipping staging --");
-    } else if (options.statusOnly) {
-        console.log("-- status-only: stopping --");
-        return;
-    } else {
-        const missing = files.filter(file => options.force ||
-            !sdStatusLine(file.name).test(status));
-        if (!missing.length) {
-            console.log("-- staging already complete --");
+        if (/KH: NO SESSION/.test(status)) {
+            throw Error("No promoted CivSwitchFS session; run the main payload first.");
+        }
+
+        const okCount = files.filter(file =>
+            sdStatusLine(file.name).test(status)).length;
+
+        if (okCount === files.length && !options.force) {
+            console.log("-- SD card already has every file; skipping staging --");
+        } else if (options.statusOnly) {
+            console.log("-- status-only: stopping --");
+            return;
         } else {
-            const stagingTotal = missing.reduce((sum, f) => sum + f.size, 0);
-            console.log(`-- staging ${missing.map(f => f.name).join(", ")} ` +
-                `(${(stagingTotal / 1048576).toFixed(1)} MiB) --`);
-            // kaiHEN 20261201 ships 62 MiB (the shared libraries are most
-            // of it). Try one sink for the lot; if the game heap rejects it,
-            // stage and materialize one file at a time so the peak
-            // allocation stays at the largest single file.
-            if (await beginSink(options.console, port, missing)) {
-                for (const file of missing) {
-                    await sendChunks(options.console, port, file);
-                    console.log(`-- staged ${file.name} --`);
-                }
+            const missing = files.filter(file => options.force ||
+            !sdStatusLine(file.name).test(status));
+
+            if (!missing.length) {
+                console.log("-- staging already complete --");
             } else {
-                console.log("-- combined sink rejected by the game heap; " +
-                    "staging one file at a time --");
-                for (const file of missing) {
-                    if (!await beginSink(options.console, port, [file]))
-                        throw Error(`Game heap rejected ${file.size} bytes for ` +
+                const stagingTotal = missing.reduce((sum, f) => sum + f.size, 0);
+                console.log(`-- staging ${missing.map(f => f.name).join(", ")} ` +
+                `(${(stagingTotal / 1048576).toFixed(1)} MiB) --`);
+
+                // kaiHEN 20261201 ships 62 MiB (the shared libraries are most
+                // of it). Try one sink for the lot; if the game heap rejects it,
+                // stage and materialize one file at a time so the peak
+                // allocation stays at the largest single file.
+                if (await beginSink(options.console, port, missing)) {
+                    for (const file of missing) {
+                        await sendChunks(options.console, port, file);
+                        console.log(`-- staged ${file.name} --`);
+                    }
+                } else {
+                    console.log("-- combined sink rejected by the game heap; " + "staging one file at a time --");
+                    for (const file of missing) {
+                        if (!await beginSink(options.console, port, [file])) {
+                            throw Error(`Game heap rejected ${file.size} bytes for ` +
                             `${file.name}; copy sdcard/ from the kaiHEN release ` +
                             `zip to the SD card instead`);
-                    await sendChunks(options.console, port, file);
-                    // Status mode materializes the sink onto the SD card
-                    // (and is harmless to repeat on the same boot).
-                    await send(options.console, port,
-                        `(globalThis.__KH_MODE='status');${manifestSource}`,
-                        `materialize ${file.name}`);
-                    const reply = await send(options.console, port,
-                        built.payload, `materialize ${file.name}`);
-                    if (/FAILED|PAYLOAD ERROR/.test(reply))
-                        throw Error(`materializing ${file.name} failed; ` +
+                        }
+
+                        await sendChunks(options.console, port, file);
+                        // Status mode materializes the sink onto the SD card
+                        // (and is harmless to repeat on the same boot).
+                        await send(options.console, port,
+                                   `(globalThis.__KH_MODE='status');${manifestSource}`,
+                                   `materialize ${file.name}`);
+                        const reply = await send(options.console, port,
+                                                 built.payload, `materialize ${file.name}`);
+
+                        if (/FAILED|PAYLOAD ERROR/.test(reply)) {
+                            throw Error(`materializing ${file.name} failed; ` +
                             `see the log above`);
-                    console.log(`-- staged ${file.name} --`);
+                        }
+
+                        console.log(`-- staged ${file.name} --`);
+                    }
+                    await send(options.console, port, SINK_RELEASE,
+                               "sink-reset");
                 }
-                await send(options.console, port, SINK_RELEASE,
-                    "sink-reset");
             }
         }
     }
-    }
 
-    if (options.statusOnly) return;
+    if (options.statusOnly) {
+        return;
+    }
 
     // 2. Run the chain.
     await send(options.console, port,
-        `(globalThis.__KH_MODE='run');${manifestSource}`, "mode");
+               `(globalThis.__KH_MODE='run');${manifestSource}`, "mode");
+
     if (options.skip) {
         await send(options.console, port,
-            `globalThis.__KH_SKIP=${JSON.stringify(options.skip)};`,
-            "skip prelude");
+                   `globalThis.__KH_SKIP=${JSON.stringify(options.skip)};`,
+                   "skip prelude");
         console.log(`-- skipping stages: ${options.skip.join(", ")} --`);
-    }    const result = await send(options.console, port, built.payload, "run");
+    }
+
+    const result = await send(options.console, port, built.payload, "run");
+
     if (/HEN IS RUNNING/.test(result)) {
         console.log("\n-- kaiHEN is running. Close Civilization VII normally; " +
             "hold R while opening a Switch 2 game twice. --");

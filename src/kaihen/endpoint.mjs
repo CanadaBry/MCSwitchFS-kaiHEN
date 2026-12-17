@@ -30,7 +30,7 @@ export function liveEndpoint() {
 export async function armEndpoint(context) {
     const saved = context.state.endpoint;
     check(saved && Number.isSafeInteger(saved.array) && Number.isSafeInteger(saved.owner),
-        "retained endpoint snapshot is missing from fsKaihen");
+          "retained endpoint snapshot is missing from fsKaihen");
     const ep = {
         array: saved.array, owner: saved.owner,
         arrayLength: saved.arrayLength || ARRAY_LEN,
@@ -43,9 +43,9 @@ export async function armEndpoint(context) {
 
     async function storageRead(offset, length, stage) {
         const reply = ipcStorageRead(context.candidateHandle, BigInt(offset),
-            length, ep.readBuf);
+                                     length, ep.readBuf);
         check(reply.transport === 0 && reply.error === 0,
-            stage + " control read failed transport=" + hex(reply.transport || 0) +
+              stage + " control read failed transport=" + hex(reply.transport || 0) +
             " result=" + hex(reply.error || 0));
         return readNative(ep.readBuf, length);
     }
@@ -53,9 +53,9 @@ export async function armEndpoint(context) {
     async function storageWrite(offset, bytes, stage) {
         writeNative(ep.writeBuf, bytes);
         const reply = ipcStorageWrite(context.candidateHandle, BigInt(offset),
-            ep.writeBuf, bytes.length);
+                                      ep.writeBuf, bytes.length);
         check(reply.transport === 0 && (reply.error === 0 || reply.error === undefined),
-            stage + " control write failed transport=" + hex(reply.transport || 0) +
+              stage + " control write failed transport=" + hex(reply.transport || 0) +
             " result=" + hex(reply.error || 0));
     }
 
@@ -79,16 +79,16 @@ export async function armEndpoint(context) {
     const head = await storageRead(0, 0x30, "endpoint head");
     const entry = await storageRead(ep.dataEntryOffset, 0x30, "endpoint entry");
     check(readU64LE(head, 0) === 0n && readU64LE(head, 8) === 0x4000n,
-        "control bucket is not the recognized owned array (head=" +
+          "control bucket is not the recognized owned array (head=" +
             JSON.stringify(head.slice(0, 0x18)) + ")");
     check(readU64LE(entry, 0) === BigInt(ep.dataOffset) &&
         readU64LE(entry, 8) === 0x4000n &&
         entry[0x10] === 1 && entry[0x11] === 1 && entry[0x12] === 1,
-        "data descriptor differs from canonical: " +
+          "data descriptor differs from canonical: " +
             JSON.stringify(entry.slice(0, 0x30)));
     const pointer = readU64LE(entry, 0x20);
     check(pointer >= 0x100000000n && pointer < 0x8000000000n,
-        "data descriptor pointer is not canonical: " + hex(pointer));
+          "data descriptor pointer is not canonical: " + hex(pointer));
     ep.pointer = Number(pointer);
 
     // Verify the owner still carries the zero-count layout we left it in.
@@ -98,7 +98,7 @@ export async function armEndpoint(context) {
     check(readU64LE(owner, 0x48) === BigInt(ep.array) &&
         readU64LE(owner, 0x50) === 0x5a0n && readU32LE(owner, 0x58) === 0 &&
         readU64LE(owner, 0x60) === 14n,
-        "retained owner layout changed (array/owner fields differ)");
+          "retained owner layout changed (array/owner fields differ)");
 
     // Leave the data descriptor back on the canonical self-target.
     await khLog("AM2 canonical retarget");
@@ -115,15 +115,19 @@ async function setPointer(ep, address, stage) {
     const bytes = await ep.storageRead(ep.dataEntryOffset, 0x30, "setPointer");
     check(readU64LE(bytes, 0) === BigInt(ep.dataOffset) &&
         readU64LE(bytes, 8) === 0x4000n && bytes[0x10] === 1,
-        "retained data descriptor changed under us");
-    if (address === ep.pointer) return;
+          "retained data descriptor changed under us");
+
+    if (address === ep.pointer) {
+        return;
+    }
+
     const target = u64Bytes(BigInt(address));
     await ep.storageWrite(ep.dataEntryOffset + 0x20, target,
-        (stage || "setPointer") + " write");
+                          (stage || "setPointer") + " write");
     const observed = await ep.storageRead(ep.dataEntryOffset + 0x20, 8,
-        (stage || "setPointer") + " readback");
+                                          (stage || "setPointer") + " readback");
     check(bytesEqual(observed, target),
-        "retained pointer readback differs");
+          "retained pointer readback differs");
     ep.pointer = address;
 }
 
@@ -134,8 +138,15 @@ function validAddress(address, length) {
 
 function armedEndpoint(context) {
     const ep = context.ep;
-    if (ep && ep.armed) return ep;
-    if (LIVE_EP && LIVE_EP.armed) return LIVE_EP;   // the pin beats the flip
+
+    if (ep && ep.armed) {
+        return ep;
+    }
+
+    if (LIVE_EP && LIVE_EP.armed) {
+        return LIVE_EP;
+    }   // the pin beats the flip
+
     return ep;
 }
 
@@ -148,10 +159,12 @@ export async function readFs(context, address, length) {
     for (let at = 0; at < length; at += 0x4000) {
         await setPointer(ep, address + at);
         parts.push(await ep.storageRead(ep.dataOffset,
-            Math.min(0x4000, length - at), "readFs"));
+                                        Math.min(0x4000, length - at), "readFs"));
     }
     let out = [];
-    for (const part of parts) out = out.concat(part);
+    for (const part of parts) {
+        out = out.concat(part);
+    }
     return out;
 }
 
@@ -202,6 +215,6 @@ export async function fsU32(context, address) {
 export async function fsPointer(context, address) {
     const value = await fsU64(context, address);
     check(value >= 0x100000000n && value < 0x8000000000n,
-        "noncanonical FS pointer at " + hex(address) + ": " + hex(value));
+          "noncanonical FS pointer at " + hex(address) + ": " + hex(value));
     return Number(value);
 }

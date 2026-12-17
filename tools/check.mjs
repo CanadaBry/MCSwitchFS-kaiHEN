@@ -148,6 +148,7 @@ function assertConditionalLayout(files) {
         const relativePath = path.relative(ROOT, file);
         const sourceType = file.endsWith(".mjs") ||
             relativePath === "src/core.js" ||
+            relativePath === "src/kaihen.js" ||
             relativePath.startsWith("tools/") ||
             relativePath.startsWith("examples/")
             ? "module" : "script";

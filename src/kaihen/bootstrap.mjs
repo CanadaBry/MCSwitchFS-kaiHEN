@@ -3,17 +3,14 @@
 // a raw thread through the RO frontend, and the startup-record readback.
 
 import runtime from "../core/runtime.mjs";
-import {check, khLog, hex, readU64LE, readU32LE, readNative,
-    writeNative, writeU64LE, arenaAlloc, arenaSlots, u64Bytes,
-    HEN_TITLE, RO_TITLE}
+import {check, khLog, hex, readU64LE, readU32LE, readNative, writeNative, writeU64LE, arenaAlloc, arenaSlots, HEN_TITLE, RO_TITLE}
     from "./state.mjs";
 import {buildNroImage, tryWaitAdapterBytes, runNroOnRawThread} from "./ro.mjs";
-import {bareSendTransport, cmifSend} from "./wire.mjs";
-import {sendContext} from "./wire-context.mjs";
-import {readFs, writeFs, armEndpoint} from "./endpoint.mjs";
+import {cmifSend} from "./wire.mjs";
+import {readFs, armEndpoint} from "./endpoint.mjs";
 import {copyLoaderRoot, exportHandle} from "./objects.mjs";
 import {openCodeFileSystem} from "./codefs.mjs";
-import {sdReadFile, openSdCard, sdGetEntryType, sdWriteFile}
+import {sdReadFile, openSdCard, sdGetEntryType}
     from "./sdcard.mjs";
 
 // MC fw 23.0.1 pthread entry points (re-derived against image B; the
@@ -27,8 +24,9 @@ const ARG_BYTES = 432;
 
 function hexToBytes(text) {
     const out = [];
-    for (let i = 0; i + 1 < text.length; i += 2)
+    for (let i = 0; i + 1 < text.length; i += 2) {
         out.push(parseInt(text.substr(i, 2), 16));
+    }
     return out;
 }
 
@@ -45,8 +43,7 @@ export async function runBootstrap(context, options = {}) {
     // /kaihen/bin — verify the HEN main is there before running.
     const henStaged = sdGetEntryType(context, sd, "/kaihen/bin/hen/main");
     check(henStaged.transport === 0 && henStaged.result === 0,
-        "/kaihen/bin/hen/main is missing on SD — run the kaiHEN launcher " +
-        "to stage the /kaihen files");
+          "/kaihen/bin/hen/main is missing on SD — run the kaiHEN launcher " + "to stage the /kaihen files");
     await khLog("/kaihen/bin/hen/main staged");
 
     // The bootstrap's first fs op (SdReader/SdWriter::begin) is cmd 18
@@ -58,14 +55,18 @@ export async function runBootstrap(context, options = {}) {
         const slots = arenaSlots(context);
         const try18 = (handle, label) => {
             const reply = cmifSend(handle,
-                {pkt: slots.pkt, cmd: 18, input: [], rawWords: 8});
+                                   {pkt: slots.pkt, cmd: 18, input: [], rawWords: 8});
             const ok = reply.transport === 0 && reply.result === 0;
-            if (reply.moves && reply.moves.length)
-                try { runtime.closeHandle(reply.moves[0]); }
-                catch (e) { /* already dead */ }
+
+            if (reply.moves && reply.moves.length) {
+                try {
+                    runtime.closeHandle(reply.moves[0]);
+                } catch { /* already dead */ }
+            }
+
             khLog("BS-cmd18 " + label + " t=" + hex(reply.transport) +
                 " result=" + hex(reply.result === undefined ?
-                    0xffffffff : reply.result));
+                0xffffffff : reply.result));
             return ok;
         };
         const plainOk = try18(context.fsRootPlain, "plain");
@@ -80,7 +81,7 @@ export async function runBootstrap(context, options = {}) {
     const bootstrapFile = sdReadFile(context, sd, staged.path, 0x100000);
     let text = bootstrapFile.bytes;
     check(text.length <= 0xff80,
-        "bootstrap.bin exceeds the NRO text segment: " + text.length);
+          "bootstrap.bin exceeds the NRO text segment: " + text.length);
 
     // Append the Civ7 trywait adapter after the unmodified text.
     const adapterOffset = (text.length + 15) & ~15;
@@ -105,9 +106,10 @@ export async function runBootstrap(context, options = {}) {
             " ep0=" + (context.ep === ep0) +
             " ep=" + (!!(context.ep && context.ep.armed)) +
             " sd=" + (globalThis.__KH && globalThis.__KH.sd ?
-                "cached" : "null") +
+            "cached" : "null") +
             " keys=" + Object.keys(context).length);
-    } catch (logError) { /* survive log failure */ }
+    } catch { /* survive log failure */ }
+
     if (!(context.ep && context.ep.armed)) {
         await khLog("PP re-arm required");
         await armEndpoint(context);
@@ -132,15 +134,11 @@ export async function runBootstrap(context, options = {}) {
     // minted copy absorbs the probe (the CC-open shape, result=0 on every
     // boot since run 74).
     {
-        const lrow = context.bound.rows.find(
-            r => r.domain === context.loaderRoot.domain);
-        const rowState = lrow ? Number(readU32LE(
-            await readFs(context, lrow.address + 0x40, 4), 0)) : -1;
+        const lrow = context.bound.rows.find(r => r.domain === context.loaderRoot.domain);
+        const rowState = lrow ? Number(readU32LE(await readFs(context, lrow.address + 0x40, 4), 0)) : -1;
         const donor = context.donorRow;
-        const donorRefs = donor ? Number(readU32LE(
-            await readFs(context, donor.object + 0x38, 4), 0)) : -1;
-        const donorVptrOk = donor ? Number(readU64LE(
-            await readFs(context, donor.object, 8), 0)) === donor.vptr
+        const donorRefs = donor ? Number(readU32LE(await readFs(context, donor.object + 0x38, 4), 0)) : -1;
+        const donorVptrOk = donor ? Number(readU64LE(await readFs(context, donor.object, 8), 0)) === donor.vptr
             : false;
         await khLog("BS-health row state=" + rowState +
             " donorRefs=" + donorRefs + " donorVptrOk=" + donorVptrOk +
@@ -152,14 +150,12 @@ export async function runBootstrap(context, options = {}) {
             await khLog("BS-disposable copy " + hex(disposable));
             const probe = openCodeFileSystem(context, disposable, RO_TITLE);
             runtime.closeHandle(probe.handle);
-            await khLog("BS-disposable probe OK (CC shape, result=0) — " +
-                "session class alive; the NRO runs on the untouched " +
+            await khLog("BS-disposable probe OK (CC shape, result=0) — " + "session class alive; the NRO runs on the untouched " +
                 "original");
         } catch (probeError) {
             await khLog("BS-disposable probe failed: " +
                 (probeError && probeError.message ? probeError.message :
-                    probeError) + " — running the NRO on the untouched " +
-                "original regardless (its verdict is the truth)");
+                    probeError) + " — running the NRO on the untouched " + "original regardless (its verdict is the truth)");
         } finally {
             context.loaderCopy = original;
             context.codefs = savedCodefs;
@@ -167,17 +163,17 @@ export async function runBootstrap(context, options = {}) {
     }
 
     const result = await runNroOnRawThread(context, image, argsAddress,
-        args.bytes, {
-            waitMs: options.waitMs || 90000,
-            patchArgs: async (address, destination) => {
-                // The ldr:ro session handle joins late; the adapter lives at
-                // entry + adapterOffset inside the mapped image.
-                args.u32(292, context.ro.handle);
-                args.u64(272, Number(destination) + 0x80 +
+                                           args.bytes, {
+                                               waitMs: options.waitMs || 90000,
+                                               patchArgs: async (address, destination) => {
+                                                   // The ldr:ro session handle joins late; the adapter lives at
+                                                   // entry + adapterOffset inside the mapped image.
+                                                   args.u32(292, context.ro.handle);
+                                                   args.u64(272, Number(destination) + 0x80 +
                     context.tryWaitAdapter.offset);
-                writeNative(address, args.bytes);
-            }
-        });
+                                                   writeNative(address, args.bytes);
+                                               }
+                                           });
     // The bootstrap published its record at args+408 — read it BEFORE any
     // return-value check so a failure names the failing operation.
     const recordBytes = readNative(argsAddress + 408n, 24);
@@ -188,32 +184,35 @@ export async function runBootstrap(context, options = {}) {
         gateRestoreResult: readU32LE(recordBytes, 16),
         channelRestoreResult: readU32LE(recordBytes, 20)
     };
+
     // Author parity (start-hen.cjs:176): the bootstrap's readiness export
     // closes only after the NRO completes.
     if (context.bootstrapReadiness) {
-        try { runtime.closeHandle(context.bootstrapReadiness.handle); }
-        catch (closeError) { /* already gone */ }
+        try {
+            runtime.closeHandle(context.bootstrapReadiness.handle);
+        } catch { /* already gone */ }
         await khLog("bootstrap gate readiness closed " +
             hex(context.bootstrapReadiness.handle));
         context.bootstrapReadiness = null;
     }
+
     await khLog("HEN startup record: operation=" + record.operation +
         " result=0x" + record.result.toString(16) + " pid=" + record.pid +
         " returned=" + result.returned +
         " gateRestore=0x" + record.gateRestoreResult.toString(16) +
         " channelRestore=0x" + record.channelRestoreResult.toString(16));
     check(result.returned === 0,
-        "bootstrap returned error " + result.returned);
+          "bootstrap returned error " + result.returned);
     check(record.operation === 10,
-        "startup operation " + record.operation + " did not reach Complete");
+          "startup operation " + record.operation + " did not reach Complete");
     check(record.result === 0,
-        "startup operation " + record.operation + " failed: 0x" +
+          "startup operation " + record.operation + " failed: 0x" +
         record.result.toString(16));
     const gatePending = record.gateRestoreResult === 0xea01;
     check(record.gateRestoreResult === 0 || gatePending,
-        "gate restore failed: " + hex(record.gateRestoreResult));
+          "gate restore failed: " + hex(record.gateRestoreResult));
     check(record.channelRestoreResult === 0,
-        "channel restore failed: " + hex(record.channelRestoreResult));
+          "channel restore failed: " + hex(record.channelRestoreResult));
     record.gateRestorePending = gatePending;
     context.henStartup = record;
     await khLog("HEN startup record: operation=" + record.operation +
@@ -223,8 +222,7 @@ export async function runBootstrap(context, options = {}) {
     return record;
 }
 
-export async function buildBootstrapArgs(context, options = {}) {
-    const launch = context.launch;
+export async function buildBootstrapArgs(context, _options = {}) {
     const loaderDomain = context.loaderRoot.domain;
     const row = context.bound.rows.find(r => r.domain === loaderDomain);
     const donor = context.donorRow;
@@ -237,16 +235,18 @@ export async function buildBootstrapArgs(context, options = {}) {
     // export at the author's point (run151's "bootstrap args need ..."
     // was this null), so make up a fresh one here.
     let exported = context.loaderServerExport;
+
     if (!exported) {
         exported = await exportHandle(context, row.receive,
-            "bootstrap gate readiness");
+                                      "bootstrap gate readiness");
         context.bootstrapReadiness = exported;
         await khLog("bootstrap gate readiness exported " + hex(exported.handle));
     }
+
     check(row && donor && event && exported && exported.handle,
-        "bootstrap args need the launch session, donor, event, and export");
+          "bootstrap args need the launch session, donor, event, and export");
     check(context.apiWorkers && context.apiWorkers.length === 7,
-        "bootstrap args need the seven API workers");
+          "bootstrap args need the seven API workers");
 
     const bytes = new Array(ARG_BYTES).fill(0);
     const u32 = (offset, value) => {
@@ -292,8 +292,9 @@ export async function buildBootstrapArgs(context, options = {}) {
     // the bootstrap issues plain fsp-srv commands (cmd 10/18/51) on it.
     u32(296, context.bootstrapFsRoot || context.fsRootDedicated);
     const packagePath = "@Sdcard:/kaihen/bin/hen/exefs.nsp";
-    for (let i = 0; i < packagePath.length; i++)
+    for (let i = 0; i < packagePath.length; i++) {
         bytes[300 + i] = packagePath.charCodeAt(i);
+    }
     u32(396, context.fsProcess.handle);
     u32(400, context.notifier.handle);
     u32(404, context.loaderCopy.handle);

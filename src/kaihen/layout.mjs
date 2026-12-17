@@ -6,7 +6,7 @@
 // re-derives the remaining anchors from that layout with live checks.
 
 import {check, khLog, hex, readU64LE, readU32LE} from "./state.mjs";
-import {readFs, fsPointer, fsU32} from "./endpoint.mjs";
+import {readFs, fsPointer} from "./endpoint.mjs";
 
 // The SDK page sits at a fixed offset from the retained-capture base — the
 // same anchor the reference uses (layout.cjs: sdk = range.address + 0x500000;
@@ -26,7 +26,7 @@ export async function deriveLayout(context) {
     const base = context.state.domainLayout;
     check(base && Number.isSafeInteger(base.table) && Number.isSafeInteger(base.manager) &&
         Number.isSafeInteger(base.rootVptr) && Number.isSafeInteger(base.object),
-        "domain layout snapshot is incomplete");
+          "domain layout snapshot is incomplete");
     const layout = {
         manager: base.manager, table: base.table, count: 0x4000,
         rootVptr: base.rootVptr,
@@ -35,7 +35,7 @@ export async function deriveLayout(context) {
         holderVptr: base.rootVptr - HOLDER_FROM_ROOT_VPTR,
         slots: base.manager + SLOTS_FROM_MANAGER,
         waiters: Array.from({length: 7},
-            (_, i) => base.manager + WAITERS_FROM_MANAGER + i * WAITER_STRIDE)
+                            (_, i) => base.manager + WAITERS_FROM_MANAGER + i * WAITER_STRIDE)
     };
 
     // Live identity checks (reference layout.validate), each preceded by a
@@ -44,18 +44,18 @@ export async function deriveLayout(context) {
     const manager = await readFs(context, layout.manager, 0x20);
     check(readU32LE(manager, 0x10) === layout.count &&
         readU64LE(manager, 0x18) === BigInt(layout.table),
-        "live domain manager changed");
+          "live domain manager changed");
     await khLog("DL2 entry read");
     const ourEntry = await readFs(context, base.entry, 0x30);
     check(readU64LE(ourEntry, 0x18) === BigInt(base.domain) &&
         readU64LE(ourEntry, 0x20) === BigInt(base.object),
-        "our root domain entry changed");
+          "our root domain entry changed");
     await khLog("DL3 domain read");
     const domain = await readFs(context, base.domain, 0x20);
     check(readU64LE(domain, 0) === BigInt(layout.rootVptr + 0x28e0) &&
         readU64LE(domain, 8) === BigInt(layout.rootVptr + 0x2938) &&
         readU64LE(domain, 0x18) === BigInt(layout.manager),
-        "our domain session object identity changed");
+          "our domain session object identity changed");
 
     // SDK page sanity: thread-ring header at sdk+0x830 (reference sdkPageHeader).
     // Narrow 0x20 read: only this window is checked, and a smaller read keeps
@@ -65,7 +65,7 @@ export async function deriveLayout(context) {
     check(readU64LE(ring, 8) === BigInt(layout.sdk + 0x668) &&
         readU64LE(ring, 0) >= 2n ** 32n && readU64LE(ring, 0) < 2n ** 39n &&
         readU32LE(ring, 0x18) > 0 && readU32LE(ring, 0x18) <= 128,
-        "FS SDK page does not contain the expected thread-ring header");
+          "FS SDK page does not contain the expected thread-ring header");
     await khLog("DL5 layout verified");
 
     context.layout = layout;
@@ -111,27 +111,40 @@ export async function findLoaderRoot(context) {
         const owner = readU64LE(tableBytes, i + 0x18);
         const object = readU64LE(tableBytes, i + 0x20);
         const metadata = readU64LE(tableBytes, i + 0x28);
-        if (owner === 0n || object === 0n) continue;
-        if (metadata === BigInt(layout.rootVptr + 0x5880))
+
+        if (owner === 0n || object === 0n) {
+            continue;
+        }
+
+        if (metadata === BigInt(layout.rootVptr + 0x5880)) {
             metadataMatches.push({index: i / 0x30 + 1,
                 entry: layout.table + i,
                 owner: Number(owner), object: Number(object)});
+        }
     }
     await khLog("FR1 table scan, " + metadataMatches.length + " pre-candidates");
-    for (const candidate of metadataMatches)
+    for (const candidate of metadataMatches) {
         await khLog("FR1 candidate #" + candidate.index + " entry=" +
             hex(candidate.entry) + " owner=" + hex(candidate.owner) +
             " object=" + hex(candidate.object));
+    }
     check(metadataMatches.length >= 1, "no filesystem-root entries in the table");
     const accepted = [];
     for (const candidate of metadataMatches) {
         // Only dereference owners that the capture window maps. A stale
         // entry's owner lives outside it; a live domain object never does.
-        if (!inCapture(candidate.owner, 0x20)) continue;
+        if (!inCapture(candidate.owner, 0x20)) {
+            continue;
+        }
+
         const owner = await readFs(context, candidate.owner, 0x20);
+
         if (readU64LE(owner, 0) !== domainVptr1 ||
             readU64LE(owner, 8) !== domainVptr2 ||
-            readU64LE(owner, 0x18) !== managerWanted) continue;
+            readU64LE(owner, 0x18) !== managerWanted) {
+            continue;
+        }
+
         // Object identity without dereferencing outside the window: inside,
         // check the root-family vptr; outside, the live domain owner vouches
         // and copyLoaderRoot's before-reads validate the object. This matches
@@ -140,16 +153,17 @@ export async function findLoaderRoot(context) {
         if (candidate.object >= layout.captureStart &&
             candidate.object < layout.captureEnd) {
             check(inCapture(candidate.object, 0x20),
-                "in-window candidate object lacks the root-family vptr");
+                  "in-window candidate object lacks the root-family vptr");
             const object = await readFs(context, candidate.object, 0x20);
             check(readU64LE(object, 0) === rootVptrWanted,
-                "in-window candidate object lacks the root-family vptr");
+                  "in-window candidate object lacks the root-family vptr");
         }
+
         accepted.push(candidate);
     }
     await khLog("FR1 live-owner checks, " + accepted.length + " accepted");
     check(accepted.length === 1,
-        "Loader root is not unique: " + accepted.length + " accepted of " +
+          "Loader root is not unique: " + accepted.length + " accepted of " +
         metadataMatches.length + " candidates");
     const target = accepted[0];
     target.domain = target.owner;

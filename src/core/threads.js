@@ -443,11 +443,16 @@ function startRawWorker(worker) {
 // closed and zeroed so the caller cannot reuse a dead worker.
 function launchRawWorker(frameAddr, scheduling, reusable) {
     var worker = createRawWorker(frameAddr, scheduling, reusable);
-    if (worker.rc !== 0) return worker;
+
+    if (worker.rc !== 0) {
+        return worker;
+    }
+
     if (startRawWorker(worker) !== 0) {
         call_rop(F_CloseHandle, BigInt(worker.handle));
         worker.handle = 0;
     }
+
     return worker;
 }
 

@@ -7,11 +7,9 @@
 // gate test → RO-frontend launch → activate → handoff → ldr:ro → bootstrap.
 
 import coreRuntime from "./core/runtime.mjs";
-import {createContext, khLog, hex, check, loadLedger, stageDone,
-    stageRecord, arenaSlots, ensureArena, SD_MANIFEST, HEN_TITLE}
+import {createContext, khLog, hex, check, stageDone, stageRecord, arenaSlots, ensureArena, SD_MANIFEST}
     from "./kaihen/state.mjs";
 import {armEndpoint, readFs, writeFs} from "./kaihen/endpoint.mjs";
-import {sendContext} from "./kaihen/wire-context.mjs";
 import runtime from "./core/runtime.mjs";
 import {deriveLayout, findLoaderRoot, readThreadRing} from "./kaihen/layout.mjs";
 import {dumpChainState} from "./kaihen/diff.mjs";
@@ -22,8 +20,7 @@ import {instantSendProbe} from "./kaihen/instant-send.mjs";
 import {openNotifier, exportHandle, openInspectionDomain, copyLoaderRoot}
     from "./kaihen/objects.mjs";
 import {verifyNativeStubs, openPmSessions} from "./kaihen/pm.mjs";
-import {verifyEventCode, prepareApiWorkers, prepareGatedWorker,
-    releaseGatedWorker, joinGatedWorker, workerFinished, workerSendResults}
+import {verifyEventCode, prepareApiWorkers}
     from "./kaihen/workers.mjs";
 import {prepareDonor, cleanupDonor} from "./kaihen/donor.mjs";
 import {openCodeFileSystem, openCodeFileSystemViaDomain, adoptCodeFileSystem,
@@ -35,16 +32,14 @@ import {launchRoFrontend} from "./kaihen/launch.mjs";
 import {activateRoProcess, verifyHandoff} from "./kaihen/activate.mjs";
 import {connectRoFrontend} from "./kaihen/ro.mjs";
 import {runBootstrap} from "./kaihen/bootstrap.mjs";
-import {openSdCard, sdGetEntryType, sdReadFile, sdWriteFile, sdOpenFile,
-    sdFileSize, ensureSdDirectories, removeSdFile, createSdFile,
-    sdWriteFileChunk, sdCommit, sdSkipCheckPresent}
+import {openSdCard, sdGetEntryType, sdReadFile, sdOpenFile, sdFileSize, ensureSdDirectories, removeSdFile, createSdFile, sdWriteFileChunk, sdCommit, sdSkipCheckPresent}
     from "./kaihen/sdcard.mjs";
-import {RO_TITLE, readU64LE, arenaAlloc, track, u64Bytes, bytesToHex}
+import {RO_TITLE, readU64LE, track}
     from "./kaihen/state.mjs";
 import {PAYLOAD_VERSION} from "./version.mjs";
 import {buildCmif, bareSendTransport, cmifSend} from "./kaihen/wire.mjs";
 
-const {waitMs, closeHandle, log, sendIPC} = coreRuntime;
+const {closeHandle, log} = coreRuntime;
 
 // Materialize staged sink data (from chunk payloads) onto the SD card.
 // Files stream from the sink allocation to the SD card in 64 KiB chunks —
@@ -52,24 +47,32 @@ const {waitMs, closeHandle, log, sendIPC} = coreRuntime;
 async function materializeSinkFiles(context) {
     const sink = globalThis.__KH_SINK;
     const manifest = globalThis.__KH_SINK_MANIFEST;
+
     if (!sink || !manifest || !sink.complete) {
         await khLog("no staged sink data; SD files must already be present");
         return false;
     }
+
     const sd = openSdCard(context);
     for (const file of manifest.files) {
         const base = Number(sink.base) + file.offset;
         const present = sdGetEntryType(context, sd, file.path);
+
         if (present.transport === 0 && present.result === 0) {
             const existing = sdOpenFile(context, sd, file.path, 1);
             let size = 0n;
-            try { size = sdFileSize(context, existing); }
-            finally { closeHandle(existing); }
+            try {
+                size = sdFileSize(context, existing);
+            } finally {
+                closeHandle(existing);
+            }
+
             if (size === BigInt(file.size)) {
                 await khLog("staged " + file.path + " already correct");
                 continue;
             }
         }
+
         ensureSdDirectories(context, sd, file.path);
         removeSdFile(context, sd, file.path);
         createSdFile(context, sd, file.path, file.size);
@@ -78,15 +81,16 @@ async function materializeSinkFiles(context) {
         try {
             for (let at = 0; at < file.size; at += 0x10000) {
                 const size = Math.min(0x10000, file.size - at);
-                const chunk = coreRuntime.read_bytes(
-                    BigInt(base + at), size);
+                const chunk = coreRuntime.read_bytes(BigInt(base + at), size);
                 sdWriteFileChunk(context, handle, at, chunk);
                 wrote += size;
             }
-        } finally { closeHandle(handle); }
+        } finally {
+            closeHandle(handle);
+        }
         sdCommit(context, sd);
         check(wrote === file.size,
-            "staged " + file.path + " wrote " + wrote + " of " + file.size);
+              "staged " + file.path + " wrote " + wrote + " of " + file.size);
         await khLog("staged " + file.path + " (" + file.size + " bytes)");
     }
     return true;
@@ -97,7 +101,10 @@ async function verifySdFiles(context) {
     const missing = [];
     for (const [name, item] of Object.entries(globalThis.__KH_MANIFEST || {})) {
         const entry = sdGetEntryType(context, sd, item.path);
-        if (!(entry.transport === 0 && entry.result === 0)) missing.push(name);
+
+        if (!(entry.transport === 0 && entry.result === 0)) {
+            missing.push(name);
+        }
     }
     return missing;
 }
@@ -109,10 +116,12 @@ async function sdFileStatus(context) {
     const out = {};
     for (const [name, item] of Object.entries(globalThis.__KH_MANIFEST || {})) {
         const entry = sdGetEntryType(context, sd, item.path);
+
         if (!(entry.transport === 0 && entry.result === 0)) {
             out[name] = {present: false};
             continue;
         }
+
         const handle = sdOpenFile(context, sd, item.path, 1);
         try {
             const size = sdFileSize(context, handle);
@@ -163,25 +172,36 @@ function bytesToText(bytes) {
     // Chunked: String.fromCharCode.apply has an argument limit far
     // below useful file sizes.
     let out = "";
-    for (let at = 0; at < bytes.length; at += 8192)
+    for (let at = 0; at < bytes.length; at += 8192) {
         out += String.fromCharCode.apply(null,
-            bytes.slice(at, Math.min(at + 8192, bytes.length)));
+                                         bytes.slice(at, Math.min(at + 8192, bytes.length)));
+    }
     return out;
 }
 
 function validSupportFiles(files) {
-    if (!files || typeof files !== "object" || Array.isArray(files))
+    if (!files || typeof files !== "object" || Array.isArray(files)) {
         return false;
+    }
+
     const names = Object.keys(files);
-    if (names.length < 1 || names.length > 64) return false;
+
+    if (names.length < 1 || names.length > 64) {
+        return false;
+    }
+
     for (const name of names) {
         if (typeof name !== "string" || name.length < 2 ||
-            name.length > 300 || name.charCodeAt(0) !== 0x2f /* "/" */)
+            name.length > 300 || name.charCodeAt(0) !== 0x2f /* "/" */) {
             return false;
+        }
+
         const size = files[name];
+
         if (typeof size !== "number" || !Number.isSafeInteger(size) ||
-            size <= 0 || size > 0x8000000)
+            size <= 0 || size > 0x8000000) {
             return false;
+        }
     }
     return true;
 }
@@ -193,14 +213,17 @@ function validSupportFiles(files) {
 // carry over from the built-in entry with the same path.
 function manifestFromSupportFiles(files) {
     const nameByPath = {};
-    for (const [name, item] of Object.entries(SD_MANIFEST))
+    for (const [name, item] of Object.entries(SD_MANIFEST)) {
         nameByPath[item.path] = name;
+    }
     const manifest = {};
     for (const [path, size] of Object.entries(files)) {
         const name = nameByPath[path] || path;
         manifest[name] = {path: path, size: size};
-        if (SD_MANIFEST[name] && SD_MANIFEST[name].optional)
+
+        if (SD_MANIFEST[name] && SD_MANIFEST[name].optional) {
             manifest[name].optional = true;
+        }
     }
     return manifest;
 }
@@ -210,8 +233,11 @@ function manifestFromSupportFiles(files) {
 // is treated as malformed rather than trusted.
 function coversRequiredFiles(manifest) {
     const paths = new Set(Object.values(manifest).map(item => item.path));
-    for (const item of Object.values(SD_MANIFEST))
-        if (!item.optional && !paths.has(item.path)) return false;
+    for (const item of Object.values(SD_MANIFEST)) {
+        if (!item.optional && !paths.has(item.path)) {
+            return false;
+        }
+    }
     return true;
 }
 
@@ -221,12 +247,13 @@ async function resolveSupportManifest(context) {
     const present = probe.transport === 0 && probe.result === 0;
 
     let descriptor = null;
+
     if (present) {
         try {
             const file = sdReadFile(context, sd, SUPPORT_JSON_PATH,
-                SUPPORT_JSON_MAX);
+                                    SUPPORT_JSON_MAX);
             descriptor = JSON.parse(bytesToText(file.bytes));
-        } catch (error) {
+        } catch {
             descriptor = null;
         }
     }
@@ -242,32 +269,27 @@ async function resolveSupportManifest(context) {
         descriptor && typeof descriptor.latest_version === "string" &&
         descriptor.latest_version.length > 0 &&
         descriptor.latest_version.length <= 16 ?
-        descriptor.latest_version : null;
+            descriptor.latest_version : null;
 
     if (!present || !descriptor) {
         await khLog("WARNING: " + SUPPORT_JSON_PATH + (present ?
-            " IS UNREADABLE" : " NOT FOUND") + " ON THE SD CARD — " +
-            "THE KAIHEN COMPATIBILITY CHECK IS SKIPPED (TREATED AS " +
-            "skip_version_check=true) AND THE BUILT-IN FILE LIST FOR " +
-            "CIVSWITCHFS-KAIHEN " + versionKey.toUpperCase() + " IS USED. " +
-            "IF THE CHAIN MISBEHAVES, REINSTALL THE KAIHEN RELEASE THAT " +
-            "SHIPS SUPPORT FOR THIS PAYLOAD.");
+            " IS UNREADABLE" : " NOT FOUND") + " ON THE SD CARD — " + "THE KAIHEN COMPATIBILITY CHECK IS SKIPPED (TREATED AS " +
+            "skip_version_check=true) AND THE BUILT-IN FILE LIST FOR " + "CIVSWITCHFS-KAIHEN " + versionKey.toUpperCase() + " IS USED. " +
+            "IF THE CHAIN MISBEHAVES, REINSTALL THE KAIHEN RELEASE THAT " + "SHIPS SUPPORT FOR THIS PAYLOAD.");
         return;
     }
 
     if (!validSupportFiles(files)) {
         if (skipCheck) {
             await khLog(SUPPORT_JSON_PATH + ": no usable \"" + versionKey +
-                "\" entry and skip_version_check=true — running with the " +
-                "built-in file list.");
+                "\" entry and skip_version_check=true — running with the " + "built-in file list.");
             return;
         }
+
         await khLog("This version of civswitchfs-kaihen (" + versionKey +
             ") is not compatible with the installed kaiHEN release: " +
-            SUPPORT_JSON_PATH + " has no \"" + versionKey + "\" entry " +
-            "under \"support\".");
-        await khLog("Follow the kaiHEN release instructions to reinstall " +
-            "or update civswitchfs-kaihen so both come from the same " +
+            SUPPORT_JSON_PATH + " has no \"" + versionKey + "\" entry " + "under \"support\".");
+        await khLog("Follow the kaiHEN release instructions to reinstall " + "or update civswitchfs-kaihen so both come from the same " +
             "release (or set skip_version_check=true in " +
             SUPPORT_JSON_PATH + " to run anyway, at your own risk).");
         check(false, "kaiHEN release does not support civswitchfs-kaihen " +
@@ -275,12 +297,13 @@ async function resolveSupportManifest(context) {
     }
 
     const manifest = manifestFromSupportFiles(files);
+
     if (!coversRequiredFiles(manifest)) {
-        await khLog(SUPPORT_JSON_PATH + ": the \"" + versionKey + "\" " +
-            "entry omits a chain-critical file — falling back to the " +
+        await khLog(SUPPORT_JSON_PATH + ": the \"" + versionKey + "\" " + "entry omits a chain-critical file — falling back to the " +
             "built-in file list.");
         return;
     }
+
     globalThis.__KH_MANIFEST = manifest;
     await khLog("kaiHEN support descriptor: " + versionKey + " -> " +
         Object.keys(manifest).length + " files (" +
@@ -295,10 +318,12 @@ export async function run() {
     if (mode === "status") {
         // Status mode only needs the promoted session for SD access.
         const state = globalThis.fsKaihen;
+
         if (!state || !state.domainSession) {
             await khLog("NO SESSION: run the main CivSwitchFS payload first");
             return;
         }
+
         const context = {state,
             fspSrv: {handle: state.domainSession.handle,
                 rootObj: state.domainSession.rootObj},
@@ -307,20 +332,27 @@ export async function run() {
         arenaSlots(context);
         try {
             const status = await sdFileStatus(context);
-            for (const [name, item] of Object.entries(status))
+            for (const [name, item] of Object.entries(status)) {
                 await khLog("SD file " + name + " " + (item.present ?
                     (item.ok ? "ok" : "size " + item.size +
                         " != " + globalThis.__KH_MANIFEST[name].size) :
                     "missing"));
+            }
             const sink = globalThis.__KH_SINK;
-            if (sink) await khLog("sink " + (sink.complete ? "complete" :
-                sink.wrote + "/" + sink.total));
+
+            if (sink) {
+                await khLog("sink " + (sink.complete ? "complete" :
+                    sink.wrote + "/" + sink.total));
+            }
+
             const materialized = await materializeSinkFiles(context);
+
             if (materialized) {
                 const after = await sdFileStatus(context);
-                for (const [name, item] of Object.entries(after))
+                for (const [name, item] of Object.entries(after)) {
                     await khLog("SD file " + name + " " + (item.present ?
                         (item.ok ? "ok" : "size " + item.size) : "missing"));
+                }
             }
         } catch (error) {
             await khLog("status failed: " +
@@ -330,6 +362,7 @@ export async function run() {
     }
 
     const context = createContext();
+
     // One launch per boot: the launch stage's RO-frontend swap consumes the
     // boot even when a later stage fails (mount swapped, original RO gone),
     // and any session wedged by that run stays wedged — a re-run gets fresh
@@ -337,8 +370,7 @@ export async function run() {
     // again on a boot whose previous run had wedged the loader session).
     // Refuse any second attempt after a launch; the fix is a power-cycle.
     if (stageRecord("launch") || stageRecord("complete")) {
-        await khLog("this boot already ran a kaiHEN launch attempt — " +
-            "power-cycle the console before running again");
+        await khLog("this boot already ran a kaiHEN launch attempt — " + "power-cycle the console before running again");
         check(false, "one launch per boot: power-cycle first");
     }
 
@@ -358,39 +390,47 @@ export async function run() {
         // (size) checks so a different kaiHEN build can run; presence is
         // still enforced.
         context.sdSkipCheck = sdSkipCheckPresent(context);
-        if (context.sdSkipCheck)
-            await khLog("SD: /kaihen/civswitchfs-skipcheck present — " +
-                "file identity checks skipped (presence only)");
+
+        if (context.sdSkipCheck) {
+            await khLog("SD: /kaihen/civswitchfs-skipcheck present — " + "file identity checks skipped (presence only)");
+        }
+
         const missing = await verifySdFiles(context);
         const requiredMissing = missing.filter(name => !optional(name));
+
         if (requiredMissing.length) {
             await khLog("required SD files missing: " +
                 requiredMissing.join(", ") +
-                " — stage /kaihen/bin (kaiHEN launcher or manual SD" +
-                " copy) and restart the game");
+                " — stage /kaihen/bin (kaiHEN launcher or manual SD" + " copy) and restart the game");
             check(false, "required SD files missing: " +
                 requiredMissing.join(", "));
         }
+
         const optionalMissing = missing.filter(optional);
-        if (optionalMissing.length)
-            await khLog("WARNING: optional SD files missing (the HEN" +
-                " runs without them; holding R needs hbmenu, and hbmenu" +
+
+        if (optionalMissing.length) {
+            await khLog("WARNING: optional SD files missing (the HEN" + " runs without them; holding R needs hbmenu, and hbmenu" +
                 " needs the kaihen/lib libraries): " +
                 optionalMissing.join(", "));
+        }
+
         await khLog("SD manifest present: " +
             Object.keys(globalThis.__KH_MANIFEST).join(", "));
     }
+
     ensureArena(context);
     arenaSlots(context);
     // Close handles leaked by earlier failed runs on this boot (they release
     // the FS-side sm/pm sessions those runs opened; a stale pm:dmnt lease is
     // what failed run 8's lookup with 0x615 after two leaked attempts).
     const leaked = globalThis.__KH_TRACKED;
+
     if (Array.isArray(leaked) && leaked.length) {
         let closed = 0;
         for (let i = leaked.length - 1; i >= 0; i--) {
-            try { await closeHandle(leaked[i].handle); closed++; }
-            catch (error) { /* dead handles close with an error; fine */ }
+            try {
+                await closeHandle(leaked[i].handle); closed++;
+            } catch { /* dead handles close with an error; fine */ }
         }
         // A reclaimed handle may be the cached SD session (the status eval
         // opens and caches it in globalThis.__KH.sd). Drop the cache so
@@ -400,6 +440,7 @@ export async function run() {
         await khLog("reclaimed " + closed + "/" + leaked.length +
             " leaked handles from a failed run");
     }
+
     globalThis.__KH_TRACKED = null;
     const stages = [];
 
@@ -413,6 +454,7 @@ export async function run() {
             stageDone(name, {ok: true, skipped: true});
             return undefined;
         }
+
         await khLog("--- stage: " + name);
         stages.push(name);
         const result = await action();
@@ -448,6 +490,7 @@ export async function run() {
             // launch -> bootstrap all lived. Skippable via --skip probes.
             const skipProbes = Array.isArray(globalThis.__KH_SKIP) &&
                 globalThis.__KH_SKIP.includes("probes");
+
             if (skipProbes) {
                 await khLog("TS/SR/SB probes skipped (--skip probes)");
             } else {
@@ -455,6 +498,7 @@ export async function run() {
                 await spinReadProbe(context, RO_TITLE);
                 await sessionBlockProbe(context, RO_TITLE);
             }
+
             if (Array.isArray(globalThis.__KH_SKIP) &&
                     globalThis.__KH_SKIP.includes("dx")) {
                 await khLog("DX experiments skipped (--skip dx)");
@@ -466,122 +510,134 @@ export async function run() {
             // Watch that block field-by-field across the copy, the first
             // send (death), and after — the flip that coincides with the
             // kernel peer close is the kill switch.
-            const layout17 = context.layout;
-            const loaderObject17 = context.loaderRoot.object;
-            const findRegistryRow = async () => {
-                for (let at = layout17.captureStart;
+                const layout17 = context.layout;
+                const loaderObject17 = context.loaderRoot.object;
+                const findRegistryRow = async () => {
+                    for (let at = layout17.captureStart;
                         at < layout17.captureEnd; at += 0x4000) {
-                    const len = Math.min(0x4000, layout17.captureEnd - at);
-                    const bytes = await readFs(context, at, len);
-                    for (let k = 0; k + 0x20 <= len; k += 8) {
-                        if (readU64LE(bytes, k) !== BigInt(loaderObject17))
-                            continue;
-                        if (readU64LE(bytes, k + 0x18) !==
-                                BigInt(layout17.holderVptr)) continue;
-                        return at + k;
+                        const len = Math.min(0x4000, layout17.captureEnd - at);
+                        const bytes = await readFs(context, at, len);
+                        for (let k = 0; k + 0x20 <= len; k += 8) {
+                            if (readU64LE(bytes, k) !== BigInt(loaderObject17)) {
+                                continue;
+                            }
+
+                            if (readU64LE(bytes, k + 0x18) !==
+                                BigInt(layout17.holderVptr)) {
+                                continue;
+                            }
+
+                            return at + k;
+                        }
                     }
-                }
-                return 0;
-            };
-            const dumpBlock = async (phase, row) => {
-                if (!row) return;
-                const block = await readFs(context, row - 0x60, 0x90);
-                let out = "";
-                for (let k = 0; k < 0x90; k += 8)
-                    out += (out ? " " : "") +
+                    return 0;
+                };
+                const dumpBlock = async (phase, row) => {
+                    if (!row) {
+                        return;
+                    }
+
+                    const block = await readFs(context, row - 0x60, 0x90);
+                    let out = "";
+                    for (let k = 0; k < 0x90; k += 8) {
+                        out += (out ? " " : "") +
                         hex(row - 0x60 + k) + ":" +
                         hex(Number(readU64LE(block, k)));
-                await khLog("DX17 " + phase + " " + out);
-            };
-            const row17 = await findRegistryRow();
-            await khLog("DX17 registry row " + hex(row17));
-            await dumpBlock("before", row17);
-            const entry17 = layout17.table +
+                    }
+                    await khLog("DX17 " + phase + " " + out);
+                };
+                const row17 = await findRegistryRow();
+                await khLog("DX17 registry row " + hex(row17));
+                await dumpBlock("before", row17);
+                const entry17 = layout17.table +
                 (context.inspectionDomain.root - 1) * 0x30;
-            const oldPair17 = await readFs(context, entry17 + 0x20, 0x10);
-            const borrow17 = await readFs(context,
-                context.loaderRoot.entry + 0x20, 0x10);
-            let handle17 = 0;
-            // DX18: prebuild the probe so NOTHING (no log, no read) sits
-            // between the copy reply and the first send — decides whether
-            // the peer close is synchronous inside the copy command or a
-            // race we can win.
-            buildCmif(arenaSlots(context).pkt2, {cmd: 810});
-            await writeFs(context, entry17 + 0x20, borrow17);
-            try {
-                const reply17 = cmifSend(context.inspectionDomain.handle,
-                    {pkt: arenaSlots(context).pkt, control: true, cmd: 1,
-                        input: [context.inspectionDomain.root & 0xff,
-                            context.inspectionDomain.root >> 8 & 0xff,
-                            context.inspectionDomain.root >> 16 & 0xff,
-                            context.inspectionDomain.root >> 24 & 0xff],
-                        rawWords: 9});
-                if (reply17.transport === 0 && reply17.moves &&
+                const oldPair17 = await readFs(context, entry17 + 0x20, 0x10);
+                const borrow17 = await readFs(context,
+                                              context.loaderRoot.entry + 0x20, 0x10);
+                let handle17 = 0;
+                // DX18: prebuild the probe so NOTHING (no log, no read) sits
+                // between the copy reply and the first send — decides whether
+                // the peer close is synchronous inside the copy command or a
+                // race we can win.
+                buildCmif(arenaSlots(context).pkt2, {cmd: 810});
+                await writeFs(context, entry17 + 0x20, borrow17);
+                try {
+                    const reply17 = cmifSend(context.inspectionDomain.handle,
+                                             {pkt: arenaSlots(context).pkt, control: true, cmd: 1,
+                                                 input: [context.inspectionDomain.root & 0xff,
+                                                     context.inspectionDomain.root >> 8 & 0xff,
+                                                     context.inspectionDomain.root >> 16 & 0xff,
+                                                     context.inspectionDomain.root >> 24 & 0xff],
+                                                 rawWords: 9});
+
+                    if (reply17.transport === 0 && reply17.moves &&
                         reply17.moves.length) {
-                    handle17 = reply17.moves[0];
-                    const rcInstant = bareSendTransport(handle17,
-                        arenaSlots(context).pkt2);
-                    track(context, handle17, "dx17-copy");
-                    await khLog("DX18 instant 810 rc=" + hex(rcInstant) +
+                        handle17 = reply17.moves[0];
+                        const rcInstant = bareSendTransport(handle17,
+                                                            arenaSlots(context).pkt2);
+                        track(context, handle17, "dx17-copy");
+                        await khLog("DX18 instant 810 rc=" + hex(rcInstant) +
                         " handle=" + hex(handle17));
-                    await dumpBlock("after-instant", row17);
-                    await dumpBlock("after-copy", row17);
-                    buildCmif(arenaSlots(context).pkt2, {cmd: 810});
-                    const rc17 = bareSendTransport(handle17,
-                        arenaSlots(context).pkt2);
-                    await khLog("DX17 810 rc=" + hex(rc17) +
+                        await dumpBlock("after-instant", row17);
+                        await dumpBlock("after-copy", row17);
+                        buildCmif(arenaSlots(context).pkt2, {cmd: 810});
+                        const rc17 = bareSendTransport(handle17,
+                                                       arenaSlots(context).pkt2);
+                        await khLog("DX17 810 rc=" + hex(rc17) +
                         " handle=" + hex(handle17));
-                    await dumpBlock("after-death", row17);
-                    // second look: does the row itself move or clear?
-                    const row17b = await findRegistryRow();
-                    await khLog("DX17 registry row after death " + hex(row17b));
-                } else {
-                    await khLog("DX17 copy transport=" + hex(reply17.transport));
+                        await dumpBlock("after-death", row17);
+                        // second look: does the row itself move or clear?
+                        const row17b = await findRegistryRow();
+                        await khLog("DX17 registry row after death " + hex(row17b));
+                    } else {
+                        await khLog("DX17 copy transport=" + hex(reply17.transport));
+                    }
+                } finally {
+                    await writeFs(context, entry17 + 0x20, oldPair17);
                 }
-            } finally {
-                await writeFs(context, entry17 + 0x20, oldPair17);
-            }
-            // DX19: every copy so far went through the FRESH inspection
-            // domain. The promoted session (fspSrv) is the one whose own-
-            // object copies provably work (fsRootPlain). Borrow the PROMOTED
-            // session's entry for the copy and probe instantly.
-            const promoted19 = context.fspSrv;
-            const entry19 = layout17.table +
+                // DX19: every copy so far went through the FRESH inspection
+                // domain. The promoted session (fspSrv) is the one whose own-
+                // object copies provably work (fsRootPlain). Borrow the PROMOTED
+                // session's entry for the copy and probe instantly.
+                const promoted19 = context.fspSrv;
+                const entry19 = layout17.table +
                 (promoted19.rootObj - 1) * 0x30;
-            const oldPair19 = await readFs(context, entry19 + 0x20, 0x10);
-            let handle19 = 0;
-            await writeFs(context, entry19 + 0x20, borrow17);
-            try {
-                const reply19 = cmifSend(promoted19.handle,
-                    {pkt: arenaSlots(context).pkt, control: true, cmd: 1,
-                        input: [promoted19.rootObj & 0xff,
-                            promoted19.rootObj >> 8 & 0xff,
-                            promoted19.rootObj >> 16 & 0xff,
-                            promoted19.rootObj >> 24 & 0xff],
-                        rawWords: 9});
-                if (reply19.transport === 0 && reply19.moves &&
+                const oldPair19 = await readFs(context, entry19 + 0x20, 0x10);
+                let handle19 = 0;
+                await writeFs(context, entry19 + 0x20, borrow17);
+                try {
+                    const reply19 = cmifSend(promoted19.handle,
+                                             {pkt: arenaSlots(context).pkt, control: true, cmd: 1,
+                                                 input: [promoted19.rootObj & 0xff,
+                                                     promoted19.rootObj >> 8 & 0xff,
+                                                     promoted19.rootObj >> 16 & 0xff,
+                                                     promoted19.rootObj >> 24 & 0xff],
+                                                 rawWords: 9});
+
+                    if (reply19.transport === 0 && reply19.moves &&
                         reply19.moves.length) {
-                    handle19 = reply19.moves[0];
-                    buildCmif(arenaSlots(context).pkt2, {cmd: 810});
-                    const rc19 = bareSendTransport(handle19,
-                        arenaSlots(context).pkt2);
-                    await khLog("DX19 promoted-copy instant 810 rc=" +
+                        handle19 = reply19.moves[0];
+                        buildCmif(arenaSlots(context).pkt2, {cmd: 810});
+                        const rc19 = bareSendTransport(handle19,
+                                                       arenaSlots(context).pkt2);
+                        await khLog("DX19 promoted-copy instant 810 rc=" +
                         hex(rc19) + " handle=" + hex(handle19) +
                         " moves=" + reply19.moves.length);
-                    if (rc19 === 0) {
-                        track(context, handle19, "dx19-promoted-copy");
-                        context.loaderCopy.handle = handle19;
-                        await khLog("DX19 PROMOTED-SESSION COPY IS SENDABLE");
-                    }
-                } else {
-                    await khLog("DX19 promoted copy transport=" +
+
+                        if (rc19 === 0) {
+                            track(context, handle19, "dx19-promoted-copy");
+                            context.loaderCopy.handle = handle19;
+                            await khLog("DX19 PROMOTED-SESSION COPY IS SENDABLE");
+                        }
+                    } else {
+                        await khLog("DX19 promoted copy transport=" +
                         hex(reply19.transport) + " result=" +
                         hex(reply19.result === undefined ? -1 :
                             reply19.result));
+                    }
+                } finally {
+                    await writeFs(context, entry19 + 0x20, oldPair19);
                 }
-            } finally {
-                await writeFs(context, entry19 + 0x20, oldPair19);
-            }
             }  // end DX experiments (skip boundary)
         });
         await stage("api-workers", () => prepareApiWorkers(context));
@@ -590,8 +646,9 @@ export async function run() {
             const status = await sdFileStatus(context);
             const bad = [];
             for (const [name, item] of Object.entries(status)) {
-                if (!item.present || (!context.sdSkipCheck && !item.ok))
+                if (!item.present || (!context.sdSkipCheck && !item.ok)) {
                     bad.push(name + (item.present ? "(size)" : "(missing)"));
+                }
             }
             await khLog("SD check" + (context.sdSkipCheck ?
                 " (skipcheck: presence only): " : ": ") + (bad.length ?
@@ -601,49 +658,50 @@ export async function run() {
             const required = bad.filter(name =>
                 !optional.includes(name.replace(/\(.*\)$/, "")));
             check(required.length === 0,
-                "required SD files failed verification: " + required.join(", "));
+                  "required SD files failed verification: " + required.join(", "));
         });
 
         // Donor: the RO image from the SD card, the policy from the real
         // RO title's CodeFS through the copied Loader root.
         await stage("donor", async () => {
             let codefs;
+
             if (context.instantCodeFs) {
                 // The instant-send probe already opened the CodeFS through
                 // the domain-routed WithContext path (run69: transport 0,
                 // result 0, handle moved) — adopt it directly.
                 codefs = adoptCodeFileSystem(context, context.instantCodeFs,
-                    context.instantCodeFsInfo, context.instantCodeFsAdded);
+                                             context.instantCodeFsInfo, context.instantCodeFsAdded);
                 await khLog("code fs adopted from IS (added=" +
                     hex(context.instantCodeFsAdded) + ")");
             } else {
                 try {
                     codefs = openCodeFileSystem(context, context.loaderCopy.handle,
-                        RO_TITLE);
+                                                RO_TITLE);
                     await khLog("code fs opened via copied root");
                 } catch (error) {
                     await khLog("copied-root code open failed: " +
                         (error && error.message ? error.message : error) +
                         "; trying domain route");
-                    const loaderObjectId = Math.floor(
-                        (context.loaderRoot.entry - context.layout.table) / 0x30) + 1;
+                    const loaderObjectId = Math.floor((context.loaderRoot.entry - context.layout.table) / 0x30) + 1;
                     check(loaderObjectId > 0 && loaderObjectId <= 0x4000,
-                        "loader object id out of table range");
+                          "loader object id out of table range");
                     codefs = await openCodeFileSystemViaDomain(context,
-                        context.inspectionDomain.handle, loaderObjectId, RO_TITLE);
+                                                               context.inspectionDomain.handle, loaderObjectId, RO_TITLE);
                 }
             }
+
             await khLog("code fs opened (signed=" + codefs.codeInfo.isSigned + ")");
             check(codefs.added, "donor requires a domain-added CodeFS object");
             const npdm = await captureCodeFile(context, codefs.added,
-                "main.npdm");
+                                               "main.npdm");
             await khLog("captured main.npdm (" + npdm.size + " bytes)");
             const sd = openSdCard(context);
             const roMain = sdReadFile(context, sd,
-                globalThis.__KH_MANIFEST.ro.path, 0x100000);
+                                      globalThis.__KH_MANIFEST.ro.path, 0x100000);
             await codeDomain(context, codefs.handle, codefs.added);
             await prepareDonor(context,
-                {"main": roMain.bytes, "main.npdm": npdm.bytes});
+                               {"main": roMain.bytes, "main.npdm": npdm.bytes});
             await donorDomainRow(context);
             verifyAdapterTypes(context);
         });
@@ -656,12 +714,11 @@ export async function run() {
             // their daemon's memory access didn't traverse it — OUR endpoint
             // storage lives in our own domain session, so parking ownDomain
             // wedges our only memory primitive, runs 90-95).
-            const domain = context.inspectionDomain;
             const row = context.bound.rows.find(r =>
                 r.domain === context.loaderRoot.domain);
             check(row, "the loader's bound server session is missing");
             const copy = await exportHandle(context, row.receive,
-                "loader server readiness");
+                                            "loader server readiness");
             const gate = new Gate(context, row, copy.handle, context.gateEvent);
             try {
                 await gate.parkSession();
@@ -688,17 +745,16 @@ export async function run() {
             connectRoFrontend(context);
             await khLog("ldr:ro frontend connected");
             check(context.fsRootPlain,
-                "the plain fsRoot clone is missing (created with the notifier)");
+                  "the plain fsRoot clone is missing (created with the notifier)");
         });
         await stage("fs-process", async () => {
             context.fsProcess = await exportHandle(context, 0xffff8001,
-                "FS process");
+                                                   "FS process");
         });
         await stage("bootstrap", () => runBootstrap(context));
 
         await khLog("=== HEN IS RUNNING ===");
-        await khLog("Close Civilization VII normally; hold R while opening " +
-            "a Switch 1 or Switch 2 game twice.");
+        await khLog("Close Civilization VII normally; hold R while opening " + "a Switch 1 or Switch 2 game twice.");
         stageDone("complete", {ok: true});
 
         // Update notice (from the release descriptor's "latest_version"):
@@ -706,18 +762,20 @@ export async function run() {
         // the user updates whenever they can.
         if (supportedLatestVersion &&
             supportedLatestVersion.toLowerCase() !== VERSION_KEY) {
-            await khLog("UPDATE AVAILABLE: THE INSTALLED KAIHEN RELEASE " +
-                "LISTS " + supportedLatestVersion.toUpperCase() +
+            await khLog("UPDATE AVAILABLE: THE INSTALLED KAIHEN RELEASE " + "LISTS " + supportedLatestVersion.toUpperCase() +
                 " AS THE LATEST CIVSWITCHFS-KAIHEN, BUT THIS CHAIN RAN " +
-                VERSION_KEY.toUpperCase() + ". REINSTALL OR UPDATE " +
-                "CIVSWITCHFS-KAIHEN WHENEVER YOU CAN.");
+                VERSION_KEY.toUpperCase() + ". REINSTALL OR UPDATE " + "CIVSWITCHFS-KAIHEN WHENEVER YOU CAN.");
         }
     } catch (error) {
         await khLog("FAILED at stage '" +
             (stages.length ? stages[stages.length - 1] : "?") + "': " +
             (error && error.message ? error.message : error));
-        if (error && error.stack) await log(String(error.stack).split("\n")
-            .slice(0, 3).join(" | "));
+
+        if (error && error.stack) {
+            await log(String(error.stack).split("\n")
+                .slice(0, 3).join(" | "));
+        }
+
         // The boot may still be usable; report what completed.
         await khLog("completed stages: " + stages.join(" > "));
         throw error;
@@ -734,23 +792,22 @@ export async function run() {
         // write bypasses the alias and reaches the backing store.
         try {
             if (context.candidateHandle) {
-                runtime.ipcStorageInvalidate(
-                    context.candidateHandle, 0, 0x8000);
+                runtime.ipcStorageInvalidate(context.candidateHandle, 0, 0x8000);
 
                 const retireBuf = runtime.allocPage(0x1000);
-                for (let i = 0; i < 16; i++)
+                for (let i = 0; i < 16; i++) {
                     runtime.write8(retireBuf + BigInt(i), 0x42n);
-                runtime.ipcStorageWrite(
-                    context.candidateHandle, 0n, retireBuf, 16);
+                }
+                runtime.ipcStorageWrite(context.candidateHandle, 0n, retireBuf, 16);
 
                 const saveMount = runtime.openMount("save");
+
                 if (saveMount && saveMount.handle) {
                     const pkt = runtime.allocPage(0x2000);
                     const commitReply = cmifSend(saveMount.handle,
-                        {pkt, cmd: 10, input: [], rawWords: 8});
+                                                 {pkt, cmd: 10, input: [], rawWords: 8});
                     closeHandle(saveMount.handle);
-                    await khLog("RETIRE: cache invalidated + " +
-                        "alias neutralised tx=" +
+                    await khLog("RETIRE: cache invalidated + " + "alias neutralised tx=" +
                         hex(commitReply.transport || 0) +
                         " rc=" + hex(commitReply.result || 0));
                 }
@@ -759,31 +816,43 @@ export async function run() {
             try {
                 await khLog("RETIRE: best-effort failed: " +
                     String(retireError?.message || retireError));
-            } catch (_) { /* silent */ }
+            } catch { /* silent */ }
         }
-        
+
         if (!context.henStartup) {
             // Failed run: release every tracked handle (reverse order) so the
             // boot stays reusable — leaked sm/pm sessions otherwise exhaust
             // service quotas within a few attempts on the same boot.
             for (let i = context.handles.length - 1; i >= 0; i--) {
-                try { await closeHandle(context.handles[i].handle); }
-                catch (error) { /* closing a dead handle is harmless */ }
+                try {
+                    await closeHandle(context.handles[i].handle);
+                } catch { /* closing a dead handle is harmless */ }
             }
             globalThis.__KH_TRACKED = null;
+
             // The closed set may include the SD session cached in
             // globalThis.__KH.sd — drop the cache so later evals reopen
             // instead of sending on a closed handle (run 26 showed every SD
             // file "missing" and create failing 0xE401 from exactly this).
-            if (globalThis.__KH) globalThis.__KH.sd = null;
+            if (globalThis.__KH) {
+                globalThis.__KH.sd = null;
+            }
         }
+
         if (context.loaderServerExport && context.henStartup) {
-            try { await closeHandle(context.loaderServerExport.handle); }
-            catch (error) { await khLog("export close failed"); }
+            try {
+                await closeHandle(context.loaderServerExport.handle);
+            } catch {
+                await khLog("export close failed");
+            }
         }
+
         if (context.fsProcess && context.henStartup) {
-            try { await closeHandle(context.fsProcess.handle); }
-            catch (error) { await khLog("fs process close failed"); }
+            try {
+                await closeHandle(context.fsProcess.handle);
+            } catch {
+                await khLog("fs process close failed");
+            }
         }
     }
 }
