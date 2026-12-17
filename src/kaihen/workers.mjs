@@ -15,10 +15,12 @@ const {
     readFrameResult
 } = runtime;
 
-// event-code.json (game SDK): manual-reset light events in owned memory.
+// MC fw 23.0.1 manual-reset light events in owned memory (re-derived
+// against image B). The four verified needles below are byte-identical to
+// the Civ7 build — only the offsets moved; finalize/tryWait carry no needle.
 export const EVENT_CODE = {
-    initialize: 0x1324e0, finalize: 0x132510, wait: 0x132680,
-    tryWait: 0x1327e0, signal: 0x132520, clear: 0x132640
+    initialize: 0x13c070, finalize: 0x13c0a0, wait: 0x13c210,
+    tryWait: 0x13c370, signal: 0x13c0b0, clear: 0x13c1d0
 };
 
 const EVENT_INIT_BYTES = "280080525f04007108040039e8179f1a3f000072080000394800805208119f1a080400b9";

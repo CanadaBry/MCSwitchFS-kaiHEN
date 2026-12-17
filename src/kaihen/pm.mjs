@@ -12,13 +12,15 @@ import {arenaSlots} from "./state.mjs";
 
 const {call_rop, allocPage} = runtime;
 
-// target.json nativeFunctions (game SDK offsets, decimal as in the source).
+// MC fw 23.0.1 native svc wrappers (re-derived against image B; the
+// wrapper bytes below are identical to the Civ7 needles, the offsets
+// moved to the MC svc-wrapper region).
 export const NATIVE = {
-    cancelSynchronization: 1477644,
-    eventSyscallScan: 1477376,
-    threadId: 1477748,
-    waitZero: 1477620,
-    processInfo: 1477796
+    cancelSynchronization: 0x17566c,
+    eventSyscallScan: 0x175560,
+    threadId: 0x1756d4,
+    waitZero: 0x175654,
+    processInfo: 0x1756fc
 };
 
 // Out-parameter svc wrappers share one template (reference ro/control.cjs

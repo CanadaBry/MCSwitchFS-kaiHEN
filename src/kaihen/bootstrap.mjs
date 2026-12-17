@@ -16,9 +16,10 @@ import {openCodeFileSystem} from "./codefs.mjs";
 import {sdReadFile, openSdCard, sdGetEntryType, sdWriteFile}
     from "./sdcard.mjs";
 
-// thread-code.json (game SDK).
+// MC fw 23.0.1 pthread entry points (re-derived against image B; the
+// Civ7 values in thread-code.json do not carry over).
 export const PTHREAD = {
-    create: 0x142180, join: 0x142480, tryWait: 0x137110,
+    create: 0x14c440, join: 0x14c760, tryWait: 0x140c80,
     handleForm: "tagged", tagMask: 7
 };
 

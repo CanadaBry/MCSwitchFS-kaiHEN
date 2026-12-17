@@ -84,14 +84,15 @@ export function buildCmif(pkt, options) {
     return dataAt;
 }
 
-// The game SDK dispatcher (sendIPC, sdk+0x14ba90) rejected one request shape
-// with a bogus non-Result transport word (OpenCodeFileSystem on the copied
-// Loader root: 0x25A0B — every other shape transported fine). The reference
-// sends everything through the bare svc #0x22 wrapper instead (civ7
-// sdk-functions.json "send": sdk+0x168C54, 41 04 00 d4 c0 03 5f d6 =
-// SendSyncRequestWithUserBuffer(handle, buffer, size) ; ret). Retry through it
-// when the dispatcher refuses, verify its bytes live first, and log both codes.
-const BARE_SEND_OFFSET = 0x168C54;
+// The game SDK dispatcher (sendIPC) rejected one request shape with a bogus
+// non-Result transport word (OpenCodeFileSystem on the copied Loader root:
+// 0x25A0B — every other shape transported fine). The reference sends
+// everything through the bare svc #0x22 wrapper instead (41 04 00 d4 c0 03 5f
+// d6 = SendSyncRequestWithUserBuffer(handle, buffer, size) ; ret). Retry
+// through it when the dispatcher refuses, verify its bytes live first, and
+// log both codes. MC fw 23.0.1: the wrapper moved to sdk+0x1756b4; its bytes
+// are identical to the Civ7 build's.
+const BARE_SEND_OFFSET = 0x1756b4;
 const BARE_SEND_BYTES = "410400d4c0035fd6";
 
 export function bareSendTransport(handle, pkt) {

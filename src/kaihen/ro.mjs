@@ -10,8 +10,8 @@ import {readFs} from "./endpoint.mjs";
 
 const {allocPage, call_rop, closeHandle} = runtime;
 
-// sdk-functions.json: nn::sm GetService wrapper (out, name, len).
-const SM_GET_SERVICE = 0x14cc90;
+// nn::sm GetService wrapper (out, name, len) — MC fw 23.0.1 re-derivation.
+const SM_GET_SERVICE = 0x159120;
 
 export function openService(name) {
     const nameBuf = allocPage(16);
@@ -45,8 +45,8 @@ export function connectRoFrontend(context) {
     return context.ro;
 }
 
-// svcQueryMemory wrapper offset (probe_allocation_36m lineage).
-const SVC_QUERY_MEMORY = 0x168b0c;
+// svcQueryMemory wrapper offset — MC fw 23.0.1 re-derivation (image B).
+const SVC_QUERY_MEMORY = 0x17556c;
 
 function queryMemory(address) {
     const aux = allocPage(0x40);
@@ -129,14 +129,18 @@ export function tryWaitAdapterBytes(target) {
 // untagged tryWait, then join with the tagged handle. The bootstrap needs a
 // full SDK thread (TLS IPC buffers, allocator context) for its own fsp-srv
 // calls and for the pthreads it spawns for HEN.
+// MC fw 23.0.1 offsets, re-derived against image B. create and tryWait are
+// MC-specific: their prologues differ from the Civ7 build (stack-frame and
+// literal differences), so both offset and needle moved. join and
+// tryWaitImplementation are byte-identical to the Civ7 needles.
 const PTHREAD_CODE = {
-    create: {offset: 0x142180,
-        bytes: "ff4302d1fd7b04a9f92b00f9f85f06a9f65707a9f44f08a9"},
-    join: {offset: 0x142480,
+    create: {offset: 0x14c440,
+        bytes: "ff4302d1fd7b04a9fa6705a9f85f06a9f65707a9f44f08a9"},
+    join: {offset: 0x14c760,
         bytes: "e803202a1f0940f261020054fd7bbea9f44f01a9fd030091"},
-    tryWait: {offset: 0x137110,
-        bytes: "484f00f0e10300aa084141f900c10391accf1214"},
-    tryWaitImplementation: {offset: 0x13e120,
+    tryWait: {offset: 0x140c80,
+        bytes: "48510090e10300aa08d546f900c10391b82c1414"},
+    tryWaitImplementation: {offset: 0x1484f0,
         bytes: "ff0301d1fd7b01a9f51300f9f44f03a9fd43009128b041b9"}
 };
 

@@ -15,7 +15,8 @@ import {check, khLog, hex, u64Bytes, arenaSlots, arenaAlloc, track}
     from "./state.mjs";
 import {buildCmif} from "./wire.mjs";
 
-const BARE_SEND_OFFSET = 0x168C54;
+// MC fw 23.0.1 bare svc #0x22 wrapper (see wire.mjs bareSendTransport).
+const BARE_SEND_OFFSET = 0x1756b4;
 
 export async function threadSendProbe(context, title) {
     const copy = context.loaderCopy;
