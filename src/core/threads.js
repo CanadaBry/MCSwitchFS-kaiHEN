@@ -438,6 +438,19 @@ function startRawWorker(worker) {
     return 0;
 }
 
+// Create and start a raw worker in one call — the shape the chain's
+// spin-read and thread-send stages expect. On a failed start the handle is
+// closed and zeroed so the caller cannot reuse a dead worker.
+function launchRawWorker(frameAddr, scheduling, reusable) {
+    var worker = createRawWorker(frameAddr, scheduling, reusable);
+    if (worker.rc !== 0) return worker;
+    if (startRawWorker(worker) !== 0) {
+        call_rop(F_CloseHandle, BigInt(worker.handle));
+        worker.handle = 0;
+    }
+    return worker;
+}
+
 /*
  * Block on svcWaitSynchronization until the raw thread exits.
  *
