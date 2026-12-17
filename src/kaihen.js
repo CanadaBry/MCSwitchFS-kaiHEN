@@ -800,7 +800,9 @@ export async function run() {
                 }
                 runtime.ipcStorageWrite(context.candidateHandle, 0n, retireBuf, 16);
 
-                const saveMount = runtime.openMount("save");
+                // Same mount hook as donor.mjs / core setup: MC has no
+                // "save" mount — writable user content lives under "user0".
+                const saveMount = runtime.openMount(globalThis.__CIVSWITCHFS_MOUNT__ || "user0");
 
                 if (saveMount && saveMount.handle) {
                     const pkt = runtime.allocPage(0x2000);
