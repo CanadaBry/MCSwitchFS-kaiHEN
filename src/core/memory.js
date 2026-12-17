@@ -75,3 +75,25 @@ function write_bytes(addr, bytes) {
         write8(addr + BigInt(i), BigInt(bytes[i]));
     }
 }
+
+// Read `len` bytes into a plain number array. One read64 per 8 bytes,
+// decomposed with shifts, instead of one read8 per byte: the loader's read8
+// is a per-call hop, and the kaiHEN chain's large reads are multi-megabyte
+// (the loader-root window scan alone costs tens of seconds per byte loop).
+// The tail uses read8 so any length is exact. The chain destructures this
+// from the core API.
+function read_bytes(addr, len) {
+    const out = new Array(len);
+    let i = 0;
+    for (; i + 8 <= len; i += 8) {
+        let word = read64(addr + BigInt(i));
+        for (let j = 0; j < 8; j++) {
+            out[i + j] = Number(word & 0xFFn);
+            word >>= 8n;
+        }
+    }
+    for (; i < len; i++) {
+        out[i] = Number(read8(addr + BigInt(i)));
+    }
+    return out;
+}
