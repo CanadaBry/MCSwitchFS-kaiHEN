@@ -1,10 +1,10 @@
-# MCSwitchFS
+# MCSwitchFS-kaiHEN
 
-Filesystem privilege escalation for the Nintendo Switch 2, through the bedROP exploit.
+Filesystem privilege escalation for the Nintendo Switch 2, through the bedROP exploit — chained into a full kaiHEN boot.
 
-MCSwitchFS is a fork of [CivSwitchFS](https://github.com/ItsNerisma/CivSwitchFS), ported from Civilization VII to Minecraft.
+MCSwitchFS is a fork of [CivSwitchFS](https://github.com/ItsNerisma/CivSwitchFS), ported from Civilization VII to Minecraft. MCSwitchFS provides **access to FS privileges** through an elevated `fsp-srv` handle. It runs inside the **bedROP Remote JS Loader**. The FS access can be chained into a full [kaiHEN](https://github.com/ouncebrew/kaihen) boot (homebrew enabler), which is what this repository provides; the chain logic is adapted from [s8n/CivSwitchFS-kaiHEN](https://github.com/s8n/CivSwitchFS-kaiHEN).
 
-MCSwitchFS races `fsp-srv` heap allocations to rewrite a content-storage cache entry, then walks the resulting memory window to find the root filesystem object and its backends. All three stored PIDs are promoted to `1`, and the elevated session is exposed as `globalThis.fspSrv` for follow-up payloads.
+MCSwitchFS races `fsp-srv` heap allocations to rewrite a content-storage cache entry, then walks the resulting memory window to find the root filesystem object and its backends. All three stored PIDs are promoted to `1`, and the elevated session is exposed as `globalThis.fspSrv` for follow-up payloads. The chain consumes that session to copy the kaiHEN loader, launch it, and hand off to the bootstrap — ending with HEN running.
 
 Semi-untethered: install the persistent payload once over the network, then every launch runs from the game save with no computer needed.
 
@@ -18,6 +18,7 @@ Semi-untethered: install the persistent payload once over the network, then ever
 - Nintendo Switch 2, firmware **23.0.1**
 - **Minecraft 1.26.62**
 - bedROP Remote JS Loader already running
+- kaiHEN **20261201** (the only tested release; later versions may not work)
 
 ---
 
@@ -25,6 +26,10 @@ Semi-untethered: install the persistent payload once over the network, then ever
 
 - Node.js **20 or later** and npm
 - A Switch 2 with the bedROP Remote JS Loader running and reachable on the local network during the install
+- A microSD card in the console: the first chain run copies the HEN programs
+  and the shared libraries to it; later runs can skip staging
+- The kaiHEN **20261201** release unpacked on your computer (`sdcard/` and
+  `bootstrap.bin` included)
 
 ---
 
@@ -87,6 +92,39 @@ These controls work while the exploit is running.
 
 ---
 
+### Booting kaiHEN
+
+`tools/kaihen.mjs` chains the FS access into a full [kaiHEN](https://github.com/ouncebrew/kaihen)
+boot. Once kaiHEN runs, holding R while opening a game starts hbmenu
+instead of the game. kaiHEN normally starts from SmileBASIC (a Switch
+game with a built-in BASIC interpreter); this chain starts it from
+Minecraft. Targets the **20261201** release on firmware 23.0.1.
+
+Run the exploit first, wait for the success line, then the launcher:
+
+```sh
+npm run send -- <console-ip>      # wait for "You just Civ Sevened"
+node tools/kaihen.mjs <console-ip> --dir /path/to/kaiHEN-20261201-civswitchfs
+```
+
+A successful run ends with:
+
+```
+KH: === HEN IS RUNNING ===
+-- kaiHEN is running. Close Minecraft normally; hold R while opening a Switch 1 or 2 game twice. --
+```
+
+Then close Minecraft normally (don't power off), hold R while opening another
+game twice. The first R-held launch only records the game's signing policy and
+the game starts as usual; the second R-held launch opens hbmenu. kaiHEN
+keeps running until the console restarts.
+
+The launcher stages the SD card, then runs the chain: it re-arms the
+endpoint (the fs write path), reads the domain layout, copies the loader,
+activates the promoted session, and hands off to the bootstrap.
+
+---
+
 ### How it works
 
 Read [HOW_IT_WORKS.md](HOW_IT_WORKS.md) for the exploit walkthrough, from the heap gate to cache-entry rewrite and PID promotion. The wave timing and all tunable constants are in [src/core/config.mjs](src/core/config.mjs).
@@ -122,6 +160,8 @@ npm run example:user-storage -- <console-ip>
 ### Credits
 
 - **[falsidge/bedROP](https://github.com/falsidge/bedROP)**: the bedROP exploit — Minecraft Bedrock entrypoint and Remote JS Loader the payload runs inside
+- **[s8n/CivSwitchFS-kaiHEN](https://github.com/s8n/CivSwitchFS-kaiHEN)**: the kaiHEN chain adapted here for Minecraft; FS access to full HEN boot
+- **[ouncebrew/kaiHEN](https://github.com/ouncebrew/kaiHEN)**: the kaiHEN homebrew enabler; its 20261201 release provides the HEN binaries this chain stages
 - **[ItsNerisma/CivSwitchFS](https://github.com/ItsNerisma/CivSwitchFS)**: the upstream this fork is based on; race stack, heap layout, and promotion logic by Nerisma
 - **[Gezine/CivSwitch](https://github.com/Gezine/CivSwitch)**: userland exploit and persistent installer
 - **[pepsipu/ns2jb](https://gitlab.com/pepsipu/ns2jb)**: original FS exploit
@@ -135,4 +175,7 @@ npm run example:user-storage -- <console-ip>
 
 ### License
 
-The original code in this repository is distributed under the MIT license. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for detailed notices and credits.
+This repository is distributed under the GPL-2.0 license; see [LICENSE](LICENSE).
+Code carried over from CivSwitchFS keeps its MIT notice — see
+[LICENSE-CivSwitchFS](LICENSE-CivSwitchFS) and
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for detailed notices and credits.

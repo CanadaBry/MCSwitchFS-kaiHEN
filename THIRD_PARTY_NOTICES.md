@@ -1,7 +1,53 @@
 # Third-party notices
 
-This payload was developed as part of the author's CivSwitchFS research. It
-builds on techniques and prior work from the following projects.
+MCSwitchFS-kaiHEN chains the MCSwitchFS filesystem promotion into a full
+kaiHEN boot on Minecraft. It was developed as part of the author's CivSwitchFS
+research and builds on techniques and prior work from the following projects.
+
+## MCSwitchFS
+
+- Project: [MCSwitchFS](https://github.com/CanadaBry/MCSwitchFS) (this
+  repository's seed)
+- Author: CanadaBry, ported from [CivSwitchFS](https://github.com/ItsNerisma/CivSwitchFS)
+  by ItsNerisma
+- License: MIT; see [LICENSE-CivSwitchFS](LICENSE-CivSwitchFS)
+
+This repository is seeded from MCSwitchFS at `bedrop-port-v3`: the Minecraft
+race stack, FS promotion core, and build tooling. Later MCSwitchFS updates are
+merged in through the `upstream` remote.
+
+## CivSwitchFS-kaiHEN
+
+- Project: [CivSwitchFS-kaiHEN](https://github.com/s8n/CivSwitchFS-kaiHEN)
+- Author: s8n
+- License: GPL-2.0
+- Reference commit: `c493222`
+
+The kaiHEN chain — `src/chain.mjs`, `src/chain-sd.mjs`, `src/kaihen.js`,
+`src/kaihen/`, and `tools/kaihen.mjs` — is adapted from this project for
+Minecraft, starting with firmware-offset changes and rebuilt against the
+MCSwitchFS v3 core handoff (`globalThis.fsMemory`, `globalThis.fspSrv`).
+
+## kaiHEN
+
+- Project: [kaiHEN](https://github.com/ouncebrew/kaihen) (homebrew enabler)
+- Author: ouncebrew
+- License: GPL-2.0; the 20261201 release ships its component licenses
+  (libkaihen is ISC, libstdc++ is GPL-3.0 with the GCC runtime exception, and
+  the bundled libraries carry their own notices)
+
+The HEN binaries staged to the SD card come from the `kaiHEN-20261201`
+release, bundled rather than built from source. The release's stock
+`payload.js` part-2 is replaced by this repository's own build.
+
+## bedrop-fs persistence pattern
+
+- Project: [bedROPfs-kaiHEN](https://github.com/CanadaBry/bedROPfs-kaiHEN)
+- Author: CanadaBry
+
+The device-persistence mechanics in this repository follow the bedrop-fs
+resource-pack upgrade pattern (save-first gated runner, subpack manifest,
+fail-safe deploy). Behavior only — no code is ported from that project.
 
 ## bedROP
 
@@ -91,5 +137,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-The copyright holders above retain their rights; the license in this
-repository covers the original code in this repository.
+The copyright holders above retain their rights. The GPL-2.0 license of this
+repository covers the original code in this repository; carryover portions
+that are MIT-licensed remain under their MIT notice
+([LICENSE-CivSwitchFS](LICENSE-CivSwitchFS)).
