@@ -107,7 +107,7 @@ The pinned bedrop runner is verified by sha256 at build time; the deployed `main
 ./build.sh clean      # remove dist/ and .build/
 ```
 
-`./build.sh release` assembles the self-contained artifact under `.build/release/` — README.md, the `sdcard/` tree, the `persist/` set, the kaiHEN `licenses/` and the license texts — re-verifies the persist set against its marker, and zips it as `MCSwitchFS-kaiHEN-v<version>.zip` (deterministic bytes: same inputs, same zip). Upload that zip as the GitHub release asset. It needs the kaiHEN **20261201** release unpacked next to this repository (see Requirements) and the bedrop checkout next to it for the persist build.
+`./build.sh release` assembles the self-contained artifact under `dist/release/` — README.md, the `sdcard/` tree, the `persist/` set, the kaiHEN `licenses/` and the license texts — re-verifies the persist set against its marker, and zips it as `MCSwitchFS-kaiHEN-v<version>.zip` (deterministic bytes: same inputs, same zip). Upload that zip as the GitHub release asset. It needs the pinned kaiHEN release next to this repository (`./build.sh fetch`, see [kaiHEN release pinning](#kaihen-release-pinning)) and the bedrop checkout next to it for the persist build.
 
 #### Controls
 

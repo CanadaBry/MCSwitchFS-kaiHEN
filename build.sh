@@ -54,7 +54,7 @@ release_build() {
     node tools/package-release.mjs
 
     step "release ready"
-    echo "  upload .build/release/MCSwitchFS-kaiHEN-v*.zip as the release asset"
+    echo "  upload dist/release/MCSwitchFS-kaiHEN-v*.zip as the release asset"
 }
 
 case "$mode" in

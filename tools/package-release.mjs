@@ -403,7 +403,7 @@ async function main() {
     const name = "MCSwitchFS-kaiHEN-v" + version;
     const outBase = options.out !== "" ?
         path.resolve(options.out) :
-        path.join(ROOT, ".build/release");
+        path.join(ROOT, "dist/release");
     const artifact = path.join(outBase, name);
 
     fs.rmSync(artifact, {recursive: true, force: true});
