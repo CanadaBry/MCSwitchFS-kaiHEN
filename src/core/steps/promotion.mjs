@@ -836,7 +836,19 @@ export async function runPromotionAndUserStorageProbe(input) {
                 dataEntryOffset: retainedEndpoint.dataEntryOffset,
                 scratchOffset: retainedEndpoint.scratchOffset
             },
-            domainLayout: verifiedIdentityTargets.domainLayout
+            domainLayout: verifiedIdentityTargets.domainLayout,
+            /* kaiHEN handoff: the identity fields captured during promotion.
+               The chain's loader-copy stage verifies its fresh inspection-slot
+               root against the pre-promotion root PID; the bridge passes these
+               through to the chain's fsKaihen ledger. Same mapping as the
+               onElevated handoff below, so the two cannot diverge. */
+            identityObjects: fields.map(function(field) {
+                return {name: field.name, object: field.object,
+                    objectSize: field.objectSize, pidOffset: field.pidOffset,
+                    pid: field.before,
+                    originalBytes: field.beforeBytes.slice(),
+                    promotedBytes: field.expectedPromotedBytes.slice()};
+            })
         };
         /* Public handoff: this verified elevated session is what follow-up payloads get. */
         globalThis.fspSrv = domainSession;
