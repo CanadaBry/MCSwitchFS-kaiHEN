@@ -130,7 +130,7 @@ function needleAtImage(label, off, needle) {
         bad(label + " @image", "offset out of image range");
     } else {
         ck(actual === needle, label + " @image",
-            needle.length / 2 + "B ground-truth match");
+           needle.length / 2 + "B ground-truth match");
     }
 }
 
@@ -152,7 +152,7 @@ console.log("\n[workers.mjs EVENT_CODE + needles]");
                 bad("EVENT_CODE." + fn, "not found in source");
             } else {
                 ck(num(m[1]) === want, "EVENT_CODE." + fn,
-                    "source " + m[1] + " == json " + kai.eventCode[fn].value);
+                   "source " + m[1] + " == json " + kai.eventCode[fn].value);
             }
         }
     }
@@ -163,7 +163,7 @@ console.log("\n[workers.mjs EVENT_CODE + needles]");
     };
 
     for (const [fn, constName] of Object.entries(needles)) {
-        const nm = text.match(new RegExp(constName + '\\s*=\\s*"([0-9a-fA-F]+)"'));
+        const nm = text.match(new RegExp(constName + "\\s*=\\s*\"([0-9a-fA-F]+)\""));
 
         if (!nm) {
             bad(fn + " needle", constName + " not found");
@@ -186,9 +186,7 @@ console.log("\n[ro.mjs PTHREAD_CODE]");
         bad("PTHREAD_CODE literal", "not found in ro.mjs");
     } else {
         for (const name of ["create", "join", "tryWait", "tryWaitImplementation"]) {
-            const m = block[1].match(
-                new RegExp(name + ":\\s*\\{\\s*offset:\\s*(0x[0-9a-fA-F]+),\\s*" +
-                    "bytes:\\s*\"([0-9a-fA-F]+)\""));
+            const m = block[1].match(new RegExp(name + ":\\s*\\{\\s*offset:\\s*(0x[0-9a-fA-F]+),\\s*bytes:\\s*\"([0-9a-fA-F]+)\""));
             const entry = kai.pthread[name];
 
             if (!m) {
@@ -197,9 +195,9 @@ console.log("\n[ro.mjs PTHREAD_CODE]");
             }
 
             ck(num(m[1]) === num(entry.value), "PTHREAD_CODE." + name + " offset",
-                "source " + m[1] + " == json " + entry.value);
+               "source " + m[1] + " == json " + entry.value);
             ck(m[2] === entry.bytes, "PTHREAD_CODE." + name + " bytes",
-                entry.bytes.length / 2 + "B");
+               entry.bytes.length / 2 + "B");
             needleAtImage("pthread " + name, num(entry.value), m[2]);
         }
     }
@@ -219,7 +217,7 @@ console.log("\n[ro.mjs sm + svc queryMemory]");
             bad(constName, "not found in ro.mjs");
         } else {
             ck(num(m[1]) === num(entry.value), constName,
-                "source " + m[1] + " == json " + entry.value);
+               "source " + m[1] + " == json " + entry.value);
         }
 
         if (entry.bytes) {
@@ -237,7 +235,7 @@ console.log("\n[pm.mjs NATIVE + needles]");
         bad("NATIVE literal", "not found in pm.mjs");
     } else {
         for (const key of ["cancelSynchronization", "eventSyscallScan", "threadId",
-                           "waitZero", "processInfo"]) {
+            "waitZero", "processInfo"]) {
             const m = block[1].match(new RegExp(key + ":\\s*(0x[0-9a-fA-F]+)"));
             const want = num(kai.native[key].value);
 
@@ -245,7 +243,7 @@ console.log("\n[pm.mjs NATIVE + needles]");
                 bad("NATIVE." + key, "not found in source");
             } else {
                 ck(num(m[1]) === want, "NATIVE." + key,
-                    "source " + m[1] + " == json " + kai.native[key].value);
+                   "source " + m[1] + " == json " + kai.native[key].value);
             }
         }
     }
@@ -254,7 +252,7 @@ console.log("\n[pm.mjs NATIVE + needles]");
         EVENT_SIGNAL_BYTES: "eventSignal", EVENT_CLEAR_BYTES: "eventClear"};
 
     for (const [constName, key] of Object.entries(needles)) {
-        const nm = text.match(new RegExp(constName + '\\s*=\\s*"([0-9a-fA-F]+)"'));
+        const nm = text.match(new RegExp(constName + "\\s*=\\s*\"([0-9a-fA-F]+)\""));
 
         if (!nm) {
             bad(constName, "not found in pm.mjs");
@@ -262,7 +260,7 @@ console.log("\n[pm.mjs NATIVE + needles]");
         }
 
         ck(nm[1] === kai.native[key].bytes, constName + " == json " + key + " bytes",
-            nm[1].length / 2 + "B");
+           nm[1].length / 2 + "B");
         needleAtImage(constName, num(kai.native[key].value), nm[1]);
     }
 
@@ -270,7 +268,7 @@ console.log("\n[pm.mjs NATIVE + needles]");
     // their JSON bytes are the ground truth at the verified offsets.
     for (const key of ["waitZero", "threadId", "processInfo"]) {
         needleAtImage("native " + key, num(kai.native[key].value),
-            kai.native[key].bytes);
+                      kai.native[key].bytes);
     }
 }
 
@@ -284,13 +282,13 @@ console.log("\n[wire.mjs + threadsend.mjs BARE_SEND_OFFSET]");
             bad(file + " BARE_SEND_OFFSET", "not found");
         } else {
             ck(num(m[1]) === num(kai.native.bareSend.value),
-                file + " BARE_SEND_OFFSET",
-                "source " + m[1] + " == json " + kai.native.bareSend.value);
+               file + " BARE_SEND_OFFSET",
+               "source " + m[1] + " == json " + kai.native.bareSend.value);
         }
     }
 
     needleAtImage("bareSend", num(kai.native.bareSend.value),
-        kai.native.bareSend.bytes);
+                  kai.native.bareSend.bytes);
 }
 
 console.log("\n[layout mirror arithmetic]");
@@ -319,8 +317,8 @@ console.log("\n[layout mirror arithmetic]");
             bad("mirror " + mirrorName, "no relative offset in " + raw);
         } else {
             ck(scanBase + num(relMatch[1]) === num(value.value),
-                "mirror " + mirrorName,
-                "0x" + scanBase.toString(16) + " + " + relMatch[0] + " == " +
+               "mirror " + mirrorName,
+               "0x" + scanBase.toString(16) + " + " + relMatch[0] + " == " +
                 value.value);
         }
     }
@@ -376,9 +374,9 @@ console.log("\n[part 2 payload (src/kaihen.js)]");
     const text = built.payload;
 
     ck(built.bytes <= PART2_MAX, "size <= bridge bound",
-        built.bytes + " <= " + PART2_MAX);
+       built.bytes + " <= " + PART2_MAX);
     ck(built.bytes <= MAX_PAYLOAD_BYTES, "size <= loader cap",
-        built.bytes + " <= " + MAX_PAYLOAD_BYTES);
+       built.bytes + " <= " + MAX_PAYLOAD_BYTES);
 
     const offsets18 = [
         ["pthread.create", kai.pthread.create.value],
@@ -498,7 +496,7 @@ console.log("\n[part 1 artifact (overlay build)]");
 
     ck(text.includes(CHAIN_MARKER), "chain marker present", CHAIN_MARKER);
     ck(result.bytes <= MAX_PAYLOAD_BYTES, "size <= loader cap",
-        result.bytes + " <= " + MAX_PAYLOAD_BYTES);
+       result.bytes + " <= " + MAX_PAYLOAD_BYTES);
 
     const anchors = text.match(/await __CIVSWITCHFS_PAYLOAD__\.run\(\);?/g) || [];
     ck(anchors.length === 1, "single run() anchor", anchors.length + " found");
@@ -509,7 +507,7 @@ console.log("\n[part 1 artifact (overlay build)]");
        anchor" scan false-fails — the bundled bridge carries its own
        finally blocks from sdcard.mjs.) */
     ck(text.includes("await __KAIHEN_BRIDGE__.runKaihenBridge();}finally{"),
-        "bridge call inside the try block", "call butts up against the wrapper finally");
+       "bridge call inside the try block", "call butts up against the wrapper finally");
 
     ok("artifact", result.bytes + " bytes (core " + result.coreBytes +
         " + bridge " + result.bridgeBytes + ")");
@@ -527,7 +525,7 @@ console.log("\n[SD tree (.build/sd-root)]");
         const built = await buildPayload({entry: path.join(ROOT, "src/kaihen.js")});
         const onDisk = fs.readFileSync(sdPayload, "utf8");
         ck(onDisk === built.payload, "payload.js == part-2 build",
-            onDisk.length + " bytes");
+           onDisk.length + " bytes");
     }
 }
 

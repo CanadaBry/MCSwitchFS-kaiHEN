@@ -76,9 +76,8 @@ export async function runKaihenBridge() {
     const state = retainedKaihenState();
 
     if (!state) {
-        await log("KAIHEN: promotion did not retain a session — kaiHEN not " +
-            "started; hard power-off (hold Power for 15 seconds), then boot " +
-            "again to retry");
+        await log("KAIHEN: promotion did not retain a session — kaiHEN not started; " +
+            "hard power-off (hold Power for 15 seconds), then boot again to retry");
         return false;
     }
 
@@ -108,9 +107,8 @@ export async function runKaihenBridge() {
     const entry = sdGetEntryType(context, sd, PART2_PATH);
 
     if (!(entry.transport === 0 && entry.result === 0)) {
-        await log("KAIHEN: " + PART2_PATH + " is missing on the SD card — " +
-            "stage the built bundle there plus the /kaihen/bin release set, " +
-            "then retry");
+        await log("KAIHEN: " + PART2_PATH + " is missing on the SD card — stage the " +
+            "built bundle there plus the /kaihen/bin release set, then retry");
         return false;
     }
 
