@@ -1,5 +1,15 @@
 # MCSwitchFS-kaiHEN
 
+> [!CAUTION]
+> **Use at your own risk.** This tool exploits your console to gain filesystem
+> privileges, and kaiHEN then runs with full access to the system, including
+> the system NAND. A failed wave can write at unknown heap addresses, and a bad
+> write can **brick your Switch permanently**. No run is guaranteed to succeed,
+> and no hardware outcome is guaranteed. By using this software you accept full
+> responsibility for any damage. Read [BRICK_RISKS.md](BRICK_RISKS.md) before
+> your first run; if the log says `STATE IS UNSAFE` or `STATE IS UNKNOWN`, hold
+> the power button for 15 seconds to hard reboot before doing anything else.
+
 Filesystem privilege escalation for the Nintendo Switch 2, through the bedROP exploit — chained into a full kaiHEN boot.
 
 MCSwitchFS is a fork of [CivSwitchFS](https://github.com/ItsNerisma/CivSwitchFS), ported from Civilization VII to Minecraft. MCSwitchFS provides **access to FS privileges** through an elevated `fsp-srv` handle. It runs inside the **bedROP Remote JS Loader**. The FS access can be chained into a full [kaiHEN](https://github.com/ouncebrew/kaihen) boot (homebrew enabler), which is what this repository provides; the chain logic is adapted from [s8n/CivSwitchFS-kaiHEN](https://github.com/s8n/CivSwitchFS-kaiHEN).
@@ -7,9 +17,6 @@ MCSwitchFS is a fork of [CivSwitchFS](https://github.com/ItsNerisma/CivSwitchFS)
 MCSwitchFS races `fsp-srv` heap allocations to rewrite a content-storage cache entry, then walks the resulting memory window to find the root filesystem object and its backends. All three stored PIDs are promoted to `1`, and the elevated session is exposed as `globalThis.fspSrv` for follow-up payloads. The chain consumes that session to copy the kaiHEN loader, launch it, and hand off to the bootstrap — ending with HEN running.
 
 Semi-untethered: install the persistent payload once over the network, then every launch runs from the game save with no computer needed.
-
-> [!WARNING]
-> A failed wave can write its path bytes at an unknown heap address. Abort guards, heap counters and post-wave checks reduce the risk, but it is not zero. Read [BRICK_RISKS.md](BRICK_RISKS.md) for the failure states and when to hard reboot.
 
 ---
 
@@ -28,8 +35,8 @@ Semi-untethered: install the persistent payload once over the network, then ever
 - A Switch 2 with the bedROP Remote JS Loader running and reachable on the local network during the install
 - A microSD card in the console: the first chain run copies the HEN programs
   and the shared libraries to it; later runs can skip staging
-- The kaiHEN **20261201** release unpacked on your computer (`sdcard/` and
-  `bootstrap.bin` included)
+- The pinned kaiHEN release next to the repository — fetch it with
+  `./build.sh fetch` (see [kaiHEN release pinning](#kaihen-release-pinning))
 
 ---
 
@@ -40,6 +47,25 @@ Install dependencies once from this repository:
 ```bash
 npm install
 ```
+
+#### kaiHEN release pinning
+
+The kaiHEN release is pinned by [kaihen-release.json](kaihen-release.json):
+the exact release, zip name, sha256, size and URL. `./build.sh fetch`
+downloads that exact asset, verifies it against the pin, and unpacks it next
+to the repository — nothing ever resolves "latest":
+
+```bash
+./build.sh fetch
+```
+
+The pin is the [s8n/CivSwitchFS-kaiHEN](https://github.com/s8n/CivSwitchFS-kaiHEN/releases/tag/20261201)
+repack of the official [ouncebrew kaiHEN 20261201](https://github.com/ouncebrew/kaihen/releases/tag/20261201)
+binaries plus the civswitchfs version descriptor our build needs; every file
+the two zips share is byte-identical (verified 2026-12-17 and recorded in the
+manifest). Bumping the release means editing the manifest (url + hashes
+together), re-running the full build, and re-proving on console. Upstream has
+already moved on (20261201.1 exists) — staying pinned is the point.
 
 #### Send a single run from the PC
 
@@ -77,6 +103,7 @@ The pinned bedrop runner is verified by sha256 at build time; the deployed `main
 ./build.sh            # test build: loader + chain + SD tree + persist set
 ./build.sh release    # test build + the release artifact (folder + zip)
 ./build.sh check      # lint, style and tests
+./build.sh fetch      # fetch + verify the pinned kaiHEN release
 ./build.sh clean      # remove dist/ and .build/
 ```
 
