@@ -311,7 +311,12 @@ async function resolveSupportManifest(context) {
 }
 
 export async function run() {
-    await khLog("=== kaiHEN start for CivSwitchFS (ported by ave) ===");
+    await khLog("==========================\n" +
+        "=== kaiHEN start ===\n" +
+        "MCSwitchFS-kaiHEN by CanadaBry\n" +
+        "chain from CivSwitchFS-kaiHEN by s8n (ported by ave)\n" +
+        "kaiHEN by ouncebrew\n" +
+        "==========================");
     const mode = globalThis.__KH_MODE === "status" ? "status" : "run";
     globalThis.__KH_MODE = "run";
 
@@ -754,7 +759,7 @@ export async function run() {
         await stage("bootstrap", () => runBootstrap(context));
 
         await khLog("=== HEN IS RUNNING ===");
-        await khLog("Close Civilization VII normally; hold R while opening " + "a Switch 1 or Switch 2 game twice.");
+        await khLog("Close Minecraft normally; hold R while opening " + "a Switch 1 or Switch 2 game twice.");
         stageDone("complete", {ok: true});
 
         // Update notice (from the release descriptor's "latest_version"):

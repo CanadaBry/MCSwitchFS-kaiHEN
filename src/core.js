@@ -207,8 +207,9 @@ export async function run() {
         });
 
         await log("==========================\n" +
-            "CivSwitchFS (reworked) by Nerisma\n" +
-            "Thanks to Slapah, Pepsipu, Kurumuz, Alula and Solanum\n" +
+            "MCSwitchFS by CanadaBry\n" +
+            "based on CivSwitchFS by Nerisma\n" +
+            "Thanks to Nerisma, Slapah, Pepsipu, Kurumuz, Alula and Solanum\n" +
             "==========================");
 
         /*
