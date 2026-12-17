@@ -2,9 +2,11 @@
  * persist-send.mjs — deploy the MCSwitchFS-kaiHEN persistence set to a console.
  *
  * Standalone script: Node built-ins only, no repository imports. The release
- * artifact ships this file next to the persist set; from the artifact folder:
+ * archive root holds README.md, sdcard/ and persist/; this script lives in
+ * persist/ next to files.json, with the candidate files under persist/files/.
+ * From the archive root (or from inside persist/):
  *
- *   node persist-send.mjs <console-ip>
+ *   node persist/persist-send.mjs <console-ip>
  *
  * From the repository (after npm run persist:build):
  *
@@ -18,17 +20,18 @@
  *                    ZERO writes, no commit
  *   --log <file>     also write the console log stream to <file>
  *
- * files.json describes the deploy script + files:
+ * files.json describes the deploy script, the marker and the files:
  *   {
  *     "script": "persist_deploy.js",
+ *     "marker": "files/persist.json",
  *     "files": [
- *       {"save": "user0:/games/.../main.js", "local": "upgraded_main.js"},
+ *       {"save": "user0:/games/.../main.js", "local": "files/upgraded_main.js"},
  *       ...
  *     ]
  *   }
  * "save" paths are full user0:/ paths (the receiver matches them against its
- * allowlist exactly). "local" paths are relative to files.json's directory.
- * When persist.json sits next to files.json, every listed file is verified
+ * allowlist exactly). "local" and "marker" paths are relative to files.json's
+ * directory. When the marker file is present, every listed file is verified
  * against its files map (size + sha256) before anything is sent, so a stale
  * or drifted set fails fast on the PC instead of on the console.
  *
@@ -173,16 +176,19 @@ function readArgs(argv) {
 }
 
 /**
- * Read the whole local set and verify it against persist.json's files map
- * (when the marker sits next to files.json). Throws on any missing file,
+ * Read the whole local set and verify it against the marker's files map
+ * (when files.json's marker file is present). Throws on any missing file,
  * size drift, or hash drift — before the console is touched.
  */
 function verifyLocalSet(filesDir, spec) {
     let marker = null;
-    const markerPath = path.join(filesDir, "persist.json");
+    const markerName = spec.marker || "persist.json";
+    const markerPath = path.join(filesDir, markerName);
 
     if (fs.existsSync(markerPath)) {
         marker = JSON.parse(fs.readFileSync(markerPath, "utf8"));
+    } else {
+        console.log("[!] no marker at " + markerName + " - skipping the pre-send fingerprint check");
     }
 
     for (const entry of spec.files) {

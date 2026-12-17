@@ -15,20 +15,26 @@
  *   src/kaihen.js                        part 2 source — built fresh for the
  *                                        part2AtDeploy snapshot field
  *
- * Outputs (dist/persist/, the release persist folder):
- *   upgraded_main.js           stock runner + save-first gate spliced over
+ * Outputs (dist/persist/, the release persist folder — it mirrors the
+ * archive's persist/ subfolder):
+ *   persist-send.mjs           verbatim copy of tools/persist-send.mjs
+ *   files.json                 the sender's file list (script + marker +
+ *                              the files/ candidate set)
+ *   persist_deploy.js          the S1-S6 deploy payload sent to :9026
+ *   files/upgraded_main.js     stock runner + save-first gate spliced over
  *                              the remote_js_loader(); call site
- *   core.js                    part 1, verbatim copy of dist/core-chain.js
- *   persist.json               content-addressed build marker (every field
+ *   files/core.js              part 1, verbatim copy of dist/core-chain.js
+ *   files/persist.json         content-addressed build marker (every field
  *                              computed from the artifacts on disk; no
  *                              wall-clock input, so the same build inputs
  *                              produce byte-identical marker bytes)
- *   production_manifest.json   stock manifest + the two-subpacks array
+ *   files/production_manifest.json
+ *                              stock manifest + the two-subpacks array
  *                              (net "Remote JS Loader (bedROP)" tier 0,
  *                              kaihen "kaiHEN (MCSwitchFS)" tier 1)
- *   persist_deploy.js          the S1-S6 deploy payload sent to :9026
- *   files.json                 the sender's file list
- *   persist-send.mjs           verbatim copy of tools/persist-send.mjs
+ *
+ * The release archive wraps this folder next to README.md and the sdcard/
+ * tree: persist/ is the persistence set, sdcard/ is copied to the card.
  *
  * Build gates (the build fails loudly on any violation):
  *   * runner and manifest match their pinned sha256 + size exactly
@@ -1109,23 +1115,26 @@ export async function buildPersistSet(options = {}) {
         }
     });
 
-    // 9. the sender file list
+    // 9. the sender file list (candidates live in files/, relative to here)
     const filesJson = {
         script: "persist_deploy.js",
+        marker: "files/persist.json",
         files: [
-            {save: SAVE_MAIN, local: "upgraded_main.js"},
-            {save: SAVE_CORE, local: "core.js"},
-            {save: SAVE_PERSIST, local: "persist.json"},
-            {save: SAVE_MANIFEST, local: "production_manifest.json"}
+            {save: SAVE_MAIN, local: "files/upgraded_main.js"},
+            {save: SAVE_CORE, local: "files/core.js"},
+            {save: SAVE_PERSIST, local: "files/persist.json"},
+            {save: SAVE_MANIFEST, local: "files/production_manifest.json"}
         ]
     };
 
     // 10. write the set (part 1 copied verbatim, byte-for-byte)
-    fs.mkdirSync(outDir, {recursive: true});
-    fs.writeFileSync(path.join(outDir, "upgraded_main.js"), upgradedBuf);
-    fs.writeFileSync(path.join(outDir, "core.js"), part1Buf);
-    fs.writeFileSync(path.join(outDir, "persist.json"), persistText, "ascii");
-    fs.writeFileSync(path.join(outDir, "production_manifest.json"), manifestOutBuf);
+    const filesDir = path.join(outDir, "files");
+
+    fs.mkdirSync(filesDir, {recursive: true});
+    fs.writeFileSync(path.join(filesDir, "upgraded_main.js"), upgradedBuf);
+    fs.writeFileSync(path.join(filesDir, "core.js"), part1Buf);
+    fs.writeFileSync(path.join(filesDir, "persist.json"), persistText, "ascii");
+    fs.writeFileSync(path.join(filesDir, "production_manifest.json"), manifestOutBuf);
     fs.writeFileSync(path.join(outDir, "persist_deploy.js"), deploy.text + "\n", "ascii");
     fs.writeFileSync(path.join(outDir, "files.json"), JSON.stringify(filesJson, null, 2) + "\n");
 
@@ -1133,15 +1142,26 @@ export async function buildPersistSet(options = {}) {
     // repo source byte-for-byte
     const senderSrc = path.join(ROOT, "tools", "persist-send.mjs");
     const senderOut = path.join(outDir, "persist-send.mjs");
+
     fs.copyFileSync(senderSrc, senderOut);
 
+    // stale flat-layout leftovers from pre-restructure builds would shadow
+    // the new tree; drop them so the folder never holds two shapes at once
+    for (const stale of ["upgraded_main.js", "core.js", "persist.json", "production_manifest.json"]) {
+        const stalePath = path.join(outDir, stale);
+
+        if (fs.existsSync(stalePath)) {
+            fs.unlinkSync(stalePath);
+        }
+    }
+
     // 11. read-back gate: every written file re-hash-matches what it must carry
-    const readBack = name => fs.readFileSync(path.join(outDir, name));
-    const outUpgraded = readBack("upgraded_main.js");
-    const outCore = readBack("core.js");
-    const outManifest = readBack("production_manifest.json");
-    const outPersist = readBack("persist.json");
-    const outSender = readBack("persist-send.mjs");
+    const readBack = (dir, name) => fs.readFileSync(path.join(dir, name));
+    const outUpgraded = readBack(filesDir, "upgraded_main.js");
+    const outCore = readBack(filesDir, "core.js");
+    const outManifest = readBack(filesDir, "production_manifest.json");
+    const outPersist = readBack(filesDir, "persist.json");
+    const outSender = readBack(outDir, "persist-send.mjs");
 
     if (sha256(outUpgraded) !== fields.runner.sha256) {
         throw new Error("read-back: upgraded_main.js hash mismatch");
@@ -1185,13 +1205,14 @@ export async function buildPersistSet(options = {}) {
     console.log("part 2 (fresh build, snapshot field)");
     line("  payload.js:", Buffer.from(part2.payload, "utf8"));
     console.log("outputs (" + path.relative(ROOT, outDir) + "/)");
-    line("  upgraded_main.js:", outUpgraded);
-    line("  core.js:", outCore);
-    line("  persist.json:", outPersist);
-    line("  production_manifest.json:", outManifest);
-    line("  persist_deploy.js:", Buffer.from(deploy.text + "\n", "utf8"));
-    line("  files.json:", Buffer.from(JSON.stringify(filesJson, null, 2) + "\n"));
     line("  persist-send.mjs:", outSender);
+    line("  files.json:", Buffer.from(JSON.stringify(filesJson, null, 2) + "\n"));
+    line("  persist_deploy.js:", Buffer.from(deploy.text + "\n", "utf8"));
+    console.log("  files/");
+    line("    upgraded_main.js:", outUpgraded);
+    line("    core.js:", outCore);
+    line("    persist.json:", outPersist);
+    line("    production_manifest.json:", outManifest);
     console.log("verification: pins match, prefix+suffix byte-identical, CRLF preserved, " +
         "manifest header intact, marker re-hash-matched, cleanup structure asserted, all parse");
 
