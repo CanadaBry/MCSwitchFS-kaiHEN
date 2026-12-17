@@ -3,16 +3,18 @@
  *
  * Usage:
  *   node tools/send.mjs [--entry <file>] <console-ip> [port] [entry]
+ *   node tools/send.mjs --prebuilt dist/core-chain.js <console-ip> [port]
  *   npm run send -- <console-ip> [port]
  *   npm run send -- --wait-ready <console-ip>   arm before a reboot, send when the loader answers
  *   npm run example:user-storage -- <console-ip> [port]
  */
 
 import net from "node:net";
-import {closeSync, mkdirSync, openSync, writeSync} from "node:fs";
+import {closeSync, mkdirSync, openSync, readFileSync, writeSync} from "node:fs";
 import path from "node:path";
 import {StringDecoder} from "node:string_decoder";
-import {buildPayload, DEFAULT_ENTRY, normalizeRelayHost, normalizeRelayPort, ROOT} from "./bundle.mjs";
+import {buildPayload, DEFAULT_ENTRY, MAX_PAYLOAD_BYTES, normalizeRelayHost,
+    normalizeRelayPort, ROOT} from "./bundle.mjs";
 
 const TIMEOUT_MS = 240_000;
 /* --wait-ready polls the loader's port; a console mid-reboot takes under a minute. */
@@ -221,12 +223,27 @@ function send(host, port, code, logFileDescriptor = null) {
 }
 
 function usage() {
-    return "Usage: npm run send -- [--save-logs] [--wait-ready] [--relay <pc-ip>] [--relay-port <port>] [--entry <file>] <console-ip> [port] [entry]";
+    return "Usage: npm run send -- [--save-logs] [--wait-ready] [--relay <pc-ip>] [--relay-port <port>] [--entry <file>] [--prebuilt <file>] <console-ip> [port] [entry]";
+}
+
+/* --prebuilt sends an already-built artifact (tools/overlay.mjs's
+   dist/core-chain.js) as-is: read, size-guard, no esbuild. */
+function prebuiltPayload(file) {
+    const payload = readFileSync(file, "utf8");
+    const bytes = Buffer.byteLength(payload, "utf8");
+
+    if (bytes > MAX_PAYLOAD_BYTES) {
+        throw new Error(path.basename(file) + " is " + bytes + " bytes — over " +
+            "the " + MAX_PAYLOAD_BYTES + " byte loader cap");
+    }
+
+    return {payload, bytes, modules: [], minified: false, identifiersMinified: false};
 }
 
 function parseArgs(args) {
     let entry = DEFAULT_ENTRY;
     let entryOptionProvided = false;
+    let prebuiltFile = "";
     let saveLogs = false;
     let waitReady = false;
     let relayHost = "";
@@ -279,8 +296,27 @@ function parseArgs(args) {
                 throw new Error("Use --entry only once");
             }
 
+            if (prebuiltFile) {
+                throw new Error("Use either --entry or --prebuilt");
+            }
+
             entry = path.resolve(value);
             entryOptionProvided = true;
+            continue;
+        }
+
+        if (arg === "--prebuilt") {
+            const value = args[++index];
+
+            if (!value) {
+                throw new Error("Missing value for --prebuilt");
+            }
+
+            if (entryOptionProvided) {
+                throw new Error("Use either --entry or --prebuilt");
+            }
+
+            prebuiltFile = path.resolve(value);
             continue;
         }
 
@@ -321,15 +357,15 @@ function parseArgs(args) {
         throw new Error("Invalid port");
     }
 
-    if (entryOptionProvided && positionalEntry) {
-        throw new Error("Use either --entry or the trailing entry path");
+    if ((entryOptionProvided || prebuiltFile) && positionalEntry) {
+        throw new Error("Use either --entry, --prebuilt, or the trailing entry path");
     }
 
     if (positionalEntry) {
         entry = path.resolve(positionalEntry);
     }
 
-    return {entry, host, port, saveLogs, waitReady, relayHost, relayPort};
+    return {entry, host, port, saveLogs, waitReady, relayHost, relayPort, prebuiltFile};
 }
 
 let options;
@@ -341,10 +377,11 @@ try {
     process.exit(1);
 }
 
-const {entry, host, port, saveLogs, waitReady, relayHost, relayPort} = options;
-const built = await buildPayload({entry, forceVerbose: saveLogs || relayHost !== "",
-    relayHost: relayHost, relayPort: relayPort});
-console.log(`-- sending ${path.relative(ROOT, entry)} to ${host}:${port} ` +
+const {entry, host, port, saveLogs, waitReady, relayHost, relayPort, prebuiltFile} = options;
+const built = prebuiltFile ? prebuiltPayload(prebuiltFile) :
+    await buildPayload({entry, forceVerbose: saveLogs || relayHost !== "",
+        relayHost: relayHost, relayPort: relayPort});
+console.log(`-- sending ${path.relative(ROOT, prebuiltFile || entry)} to ${host}:${port} ` +
     `(${built.bytes} bytes) --`
 );
 

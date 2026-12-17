@@ -25,10 +25,9 @@
  * gate text-checks it — plus the exact output size — to pin the save image
  * to a chain-capable build.
  *
- * Sending: the artifact is a prebuilt payload; tools/send.mjs builds from
- * an entry and cannot send it directly. The console-proof sender wiring
- * lands with the Phase 1 proof step (tools/kaihen.mjs carries the in-repo
- * precedent for a tool-owned sender).
+ * Sending: the artifact is a prebuilt payload, so tools/send.mjs takes it
+ * with --prebuilt dist/core-chain.js — read, size-guarded against the
+ * 500 KB loader cap, sent as-is (no esbuild re-wrap).
  */
 
 import crypto from "node:crypto";
