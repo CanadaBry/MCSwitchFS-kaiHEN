@@ -6,7 +6,6 @@
   "description": "MCSwitchFS filesystem promotion chained into a full kaiHEN boot on Minecraft",
   "scripts": {
     "build": "node tools/build.mjs",
-    "persist": "node tools/persist.mjs",
     "send": "node tools/send.mjs",
     "session": "node tools/session.mjs",
     "relay": "node tools/log-receiver.mjs",

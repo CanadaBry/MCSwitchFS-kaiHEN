@@ -72,19 +72,6 @@ The core helpers in `src/core/` were written for this research, but several
 low-level patterns come from CivSwitch — bedROP itself credits Gezine for the
 original exploit.
 
-The optional persistence build composes this payload with the full CivSwitch
-bootstrap and stage decoder in `persist/`. Generated images
-include both MIT license notices.
-
-## Persistent installer components
-
-The persistence codec, SDK-backed save writer, and installer in `persist/`
-are adapted from Gezine's MIT-licensed persistent installer. They replace the
-`XSTRIG.Civ7Save` trigger with the generated standalone image. The bootstrap,
-stage decoder, and pristine trigger template are included directly in
-`persist/`; the template is not a personal game save. Their fingerprints are
-checked at build time. See `persist/LICENSE` for the bootstrap's MIT notice.
-
 ## CivSwitch ns2jb port
 
 - Project: CivSwitch ns2jb → FS-acquisition port (fork of CivSwitch)

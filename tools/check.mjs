@@ -374,17 +374,13 @@ function assertWaveLogCoverage() {
     }
 }
 
-// Layout checks cover owned files; persist/ is vendored and syntax-checked only.
 const ownedFiles = [
     ...walk(SRC_DIR),
     ...walk(path.join(ROOT, "tools")),
     ...walk(path.join(ROOT, "examples"))
 ];
-const sourceFiles = [
-    ...ownedFiles,
-    ...walk(path.join(ROOT, "persist"))
-];
-for (const file of sourceFiles) {
+
+for (const file of ownedFiles) {
     const result = spawnSync(process.execPath, ["--check", file], {
         encoding: "utf8"
     });
@@ -405,7 +401,7 @@ assertStyle(ownedFiles);
 assertConditionalLayout(ownedFiles);
 assertWaveLogCoverage();
 
-console.log(`OK: ${sourceFiles.length} source files; payload ${built.bytes} bytes` +
+console.log(`OK: ${ownedFiles.length} source files; payload ${built.bytes} bytes` +
     (built.identifiersMinified ? " (ESM identifiers minified)" : "") +
     (built.minified ? " (full bundle minification for loader limit)" : "")
 );

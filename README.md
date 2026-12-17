@@ -41,36 +41,6 @@ Install dependencies once from this repository:
 npm install
 ```
 
-#### Install the persistent payload
-
-With the bedROP Remote JS Loader running, install the persistent image:
-
-```bash
-npm run persist -- <console-ip>
-```
-
-Wait for `Installed. Restart the game, then Load a game.` before continuing. The installer does not back up the old save.
-
-#### Stream the log to your PC (optional)
-
-You can persist version of the save including an UDP logs streamer
-
-```bash
-npm run persist -- <console-ip> --relay <pc-ip>
-```
-
-Open a second terminal on the PC, in this repository, and start the receiver:
-
-```bash
-npm run relay
-```
-
-Leave it running before the game loads the save: a receiver started later only sees the rest of the run. It prints the address it listens on, the file it writes under `logs/`, and this machine's addresses. It will listen as long as it is open, no need to relaunch it between runs.
-
-#### Launch from the save
-
-Restart Minecraft, then load the save prepared for MCSwitchFS. The persistent image starts the exploit and payload from that save. No computer or network connection is needed for later launches.
-
 #### Send a single run from the PC
 
 The network send talks to the same loader the save starts. That loader must be waiting at its `Awaiting payload at <ip>:<port>` line before a send can connect. After loading the save, press **B**: the payload finishes the current wave, cleans up and stops, and the loader goes back to waiting.
@@ -150,7 +120,6 @@ npm run example:user-storage -- <console-ip>
 - **`The heap window sits N pages above the shot band`**: the gate is draining the level before the attempts, read-fill first, then committed write cycles. A cap that never comes down to the band still lets the attempts run, with the verdict on the log. If they all miss, relaunch the game: its next fresh boot starts in the band.
 - **`Cache alias readback=original · miss=total`** (a short): the write stopped below the array, which proves the run is bigger than the entry assumed. The next attempt holds one more page. Six full shorts mean the run is past the attempt budget: relaunch the game for a fresh boot.
 - **`replay=1/2` in the `ATTEMPT STATE` line**: the shot aliased but the address stage found no plan, so the same configuration is rebuilt instead of moving to the next schedule entry.
-- You can use a persisted save with relay also to gather logs
 - **`STATE IS SAFE TO RESTART`**: cleanup verified that workers stopped, the candidate cache is safe or retired, `/hole` is gone, tracked allocations were released, all PID writes were restored, and no retained endpoint is active. No known hazard forces a hard reboot before shutting down, but the hard reboot stays the lowest-risk exit, and the next run needs it anyway for a fresh heap.
 - **`STATE IS UNSAFE`**: do not close the game or reboot normally. Hard reboot by holding the power button for 15 seconds. See [the hard reboot explanation](BRICK_RISKS.md#why-a-hard-reboot-is-the-safe-option-here).
 - **`STATE IS UNKNOWN`**: cleanup could not be verified. Treat it as unsafe and hard reboot as described above.
