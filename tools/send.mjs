@@ -233,8 +233,8 @@ function prebuiltPayload(file) {
     const bytes = Buffer.byteLength(payload, "utf8");
 
     if (bytes > MAX_PAYLOAD_BYTES) {
-        throw new Error(path.basename(file) + " is " + bytes + " bytes — over " +
-            "the " + MAX_PAYLOAD_BYTES + " byte loader cap");
+        throw new Error(path.basename(file) + " is " + bytes + " bytes — over the " +
+            MAX_PAYLOAD_BYTES + " byte loader cap; rebuild the artifact smaller");
     }
 
     return {payload, bytes, modules: [], minified: false, identifiersMinified: false};
