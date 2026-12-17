@@ -28,3 +28,15 @@ function getMountHandle(name) {
     const handle  = Number(read32(slots)) >>> 0;
     return { handle, objId };
 }
+
+// Clone a mount into an owned handle — the kaiHEN chain's donor and save
+// access go through this. The v3 tree has no callers of its own; the chain
+// build needs it, and cloneObject (ipc/sessions.js) resolves at call time
+// through the shared classic-script scope.
+function openMount(name) {
+    const mount = getMountHandle(name);
+    if (!mount) return null;
+    const handle = cloneObject(mount.handle, mount.objId);
+    if (!handle) return null;
+    return { handle, objId: mount.objId, borrowed: mount.handle };
+}
