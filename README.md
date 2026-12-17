@@ -130,14 +130,17 @@ Run the exploit first, wait for the success line, then the launcher:
 
 ```sh
 npm run send -- <console-ip>      # wait for "You just Civ Sevened"
-node tools/kaihen.mjs <console-ip> --dir /path/to/kaiHEN-20261201-civswitchfs
+node tools/kaihen.mjs <console-ip>
 ```
+
+The launcher defaults to the pinned kaiHEN release next to this repository
+(`./build.sh fetch`); `--dir` points it at another folder.
 
 A successful run ends with:
 
 ```
 KH: === HEN IS RUNNING ===
--- kaiHEN is running. Close Minecraft normally; hold R while opening a Switch 1 or 2 game twice. --
+KH: Close Minecraft normally; hold R while opening a Switch 1 or Switch 2 game twice.
 ```
 
 Then close Minecraft normally (don't power off), hold R while opening another

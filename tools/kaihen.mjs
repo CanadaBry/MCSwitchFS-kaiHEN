@@ -20,10 +20,11 @@ import path from "node:path";
 import crypto from "node:crypto";
 import {confirmBrickRisk} from "./confirm-brick-risk.mjs";
 import {buildPayload, ROOT} from "./bundle.mjs";
+import {resolveReleaseDir} from "./kaihen-release.mjs";
 
-// ROOT is the repo root; the default ship sits NEXT TO the repo
-// (../kaiHEN-20261201), per the README.
-const DEFAULT_SHIP = path.join(ROOT, "..", "kaiHEN-20261201");
+// The default ship is the pinned kaiHEN release resolved through
+// tools/kaihen-release.mjs (the extract dir next to the repo); --dir
+// overrides it.
 const TIMEOUT_MS = 900_000;
 
 const sdPath = {
@@ -50,7 +51,8 @@ function usage(code) {
   --yes, -y        confirm the brick-risk warning without prompting
                    (every FS-acquisition method carries a small but real
                    brick risk; the prompt defaults to NO)
-  --dir DIR        kaiHEN release folder (default: ${path.relative(process.cwd(), DEFAULT_SHIP)})
+  --dir DIR        kaiHEN release folder (default: the pinned release next to
+                   this repo - see kaihen-release.json)
   --status-only    report SD state and exit without staging or starting
   --force          restage files even when their size already matches
   --no-libs        skip kaihen/lib (needed by hbmenu and OunceShell, not
@@ -76,7 +78,7 @@ Requires the CivSwitch Remote JS Loader with a successful CivSwitchFS run.`);
 }
 
 function parse(args) {
-    const options = {ship: DEFAULT_SHIP, force: false, statusOnly: false,
+    const options = {ship: "", force: false, statusOnly: false,
         libs: true, system: true, hbmenu: true, programs: true};
     for (let i = 0; i < args.length; i++) {
         const arg = args[i];
@@ -385,6 +387,10 @@ async function sendChunks(host, port, file) {
 
 async function main() {
     const options = parse(process.argv.slice(2));
+
+    // Resolve the ship before anything else: a missing pinned release must
+    // fail loudly here, not behind the brick-risk prompt.
+    options.ship = resolveReleaseDir(options.ship).dir;
 
     if (!(await confirmBrickRisk(options.assumedYes, "kaiHEN tool"))) {
         process.exitCode = 1;
