@@ -6,6 +6,7 @@
 #   ./build.sh            test build: loader + chain + SD tree + persist set
 #   ./build.sh release    test build + the release artifact (folder + zip)
 #   ./build.sh check      lint, style and tests
+#   ./build.sh fetch      fetch + verify the pinned kaiHEN release
 #   ./build.sh clean      remove dist/ and .build/
 #
 set -eu
@@ -67,12 +68,15 @@ case "$mode" in
         ensure_deps
         npm run check
         ;;
+    fetch)
+        node tools/fetch-release.mjs "${@:2}"
+        ;;
     clean)
         rm -rf dist .build
         echo "removed dist/ and .build/"
         ;;
     *)
-        echo "usage: ./build.sh [test|release|check|clean]" >&2
+        echo "usage: ./build.sh [test|release|check|fetch|clean] [fetch args]" >&2
         exit 1
         ;;
 esac

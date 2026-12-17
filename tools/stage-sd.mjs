@@ -4,8 +4,10 @@
  * Usage: node tools/stage-sd.mjs [--dir RELEASE] [--out .build/sd-root]
  *
  * The kaiHEN release (HEN binaries, libraries, system.json, descriptor)
- * comes from the unpacked release tree next to this repository — the
- * binaries ship as built by kaiHEN, we never rebuild them. Every file
+ * is pinned by kaihen-release.json and comes from the unpacked release
+ * tree next to this repository — tools/fetch-release.mjs fetches and
+ * verifies it by sha256. The binaries ship as built by kaiHEN, we never
+ * rebuild them. Every file
  * the release descriptor declares for our payload version is checked
  * against the tree (presence + exact size), then the whole sdcard/ tree
  * is copied to the output directory with our part 2 — the kaiHEN bundle
@@ -21,14 +23,12 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {buildPayload, ROOT} from "./bundle.mjs";
+import {resolveReleaseDir} from "./kaihen-release.mjs";
 import {PAYLOAD_VERSION} from "../src/version.mjs";
 
 // The bridge reads at most this many bytes of part 2 (kaihen-bridge.mjs).
 const PART2_MAX = 512 * 1024;
 
-// Unpacked release candidates next to the repo, in preference order
-// (kaihen.mjs's default ship sits next to the repository too).
-const RELEASE_CANDIDATES = ["kaiHEN-20261201-civswitchfs", "kaiHEN-20261201"];
 const DEFAULT_OUT = path.join(ROOT, ".build/sd-root");
 
 let failures = 0;
@@ -44,30 +44,6 @@ function bad(label, msg) {
 
 function sha256(data) {
     return crypto.createHash("sha256").update(data).digest("hex");
-}
-
-function findRelease(dirOption) {
-    if (dirOption) {
-        const resolved = path.resolve(dirOption);
-
-        if (!fs.existsSync(resolved)) {
-            throw new Error("release directory not found: " + resolved);
-        }
-
-        return resolved;
-    }
-
-    for (const name of RELEASE_CANDIDATES) {
-        const candidate = path.join(ROOT, "..", name);
-
-        if (fs.existsSync(candidate)) {
-            return candidate;
-        }
-    }
-
-    throw new Error("no unpacked kaiHEN release found — looked for " +
-        RELEASE_CANDIDATES.map(name => "../" + name).join(" and ") +
-        " next to the repository; pass --dir");
 }
 
 function walkFiles(directory) {
@@ -90,7 +66,7 @@ async function main() {
     const args = process.argv.slice(2);
     const dirIndex = args.indexOf("--dir");
     const outIndex = args.indexOf("--out");
-    const release = findRelease(dirIndex >= 0 ? args[dirIndex + 1] : "");
+    const {dir: release} = resolveReleaseDir(dirIndex >= 0 ? args[dirIndex + 1] : "");
     const outFile = outIndex >= 0 && args[outIndex + 1]
         ? path.resolve(args[outIndex + 1])
         : DEFAULT_OUT;

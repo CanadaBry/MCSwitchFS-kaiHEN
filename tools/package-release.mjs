@@ -18,8 +18,9 @@
  * Inputs, all produced by ./build.sh in order:
  *   .build/sd-root/    node tools/stage-sd.mjs
  *   dist/persist/      node tools/persist-build.mjs
- *   the unpacked kaiHEN release next to the repository (auto-detected from
- *   RELEASE_CANDIDATES, --release to set explicitly) for its licenses/ tree
+ *   the pinned kaiHEN release (kaihen-release.json), unpacked next to the
+ *   repository — tools/fetch-release.mjs fetches and verifies it — for its
+ *   licenses/ tree; --release to point elsewhere
  *
  * The persist set is re-verified here (sizes + sha256 against its marker)
  * so a drifted build fails the release instead of shipping. The zip is
@@ -32,12 +33,9 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import {fileURLToPath} from "node:url";
+import {resolveReleaseDir} from "./kaihen-release.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-
-// Unpacked release candidates next to the repo, in preference order (the
-// same ones stage-sd.mjs accepts).
-const RELEASE_CANDIDATES = ["kaiHEN-20261201-civswitchfs", "kaiHEN-20261201"];
 
 // The bridge reads at most this many bytes of part 2 (kaihen-bridge.mjs);
 // the staged tree must respect the same bound.
@@ -87,28 +85,18 @@ function parseArgs(argv) {
     return options;
 }
 
-function findRelease(explicit) {
-    if (explicit !== "") {
-        const releaseDir = path.resolve(explicit);
+/**
+ * Resolve the release through the shared pin (kaihen-release.json) and
+ * require the licenses/ tree the artifact redistributes.
+ */
+function resolveRelease(explicit) {
+    const {pin, dir} = resolveReleaseDir(explicit);
 
-        if (!fs.existsSync(path.join(releaseDir, "licenses"))) {
-            throw new Error("--release has no licenses/ tree: " + releaseDir);
-        }
-
-        return releaseDir;
+    if (!fs.existsSync(path.join(dir, "licenses"))) {
+        throw new Error("release has no licenses/ tree: " + dir);
     }
 
-    for (const candidate of RELEASE_CANDIDATES) {
-        const releaseDir = path.join(ROOT, "..", candidate);
-
-        if (fs.existsSync(path.join(releaseDir, "licenses"))) {
-            return releaseDir;
-        }
-    }
-
-    throw new Error("no unpacked kaiHEN release with licenses/ next to the " +
-        "repository (expected one of " + RELEASE_CANDIDATES.join(", ") +
-        "; pass --release DIR)");
+    return {pin, dir};
 }
 
 function walkFiles(dir) {
@@ -211,7 +199,7 @@ function verifySdTree(sdRoot) {
 }
 
 /** The artifact README: end-user instructions, nothing repo- or build-side. */
-function readmeText(version, sdMb) {
+function readmeText(version, sdMb, pin) {
     const lines = [
         "# MCSwitchFS-kaiHEN v" + version,
         "",
@@ -222,6 +210,9 @@ function readmeText(version, sdMb) {
         "Source code (GPL-2.0): https://github.com/CanadaBry/MCSwitchFS-kaiHEN",
         "",
         "Tested on: Switch 2 firmware 23.0.1, Minecraft 1.26.62, kaiHEN 20261201.",
+        "",
+        "Built against the pinned kaiHEN release " + pin.release + " (" +
+        pin.zipName + ", " + pin.zipBytes + " B, sha256 " + pin.zipSha256 + ").",
         "",
         "## What is in this download",
         "",
@@ -384,7 +375,7 @@ async function main() {
         throw new Error("invalid version: " + version);
     }
 
-    const release = findRelease(options.release);
+    const {pin: releasePin, dir: release} = resolveRelease(options.release);
     const sdRoot = path.join(ROOT, ".build/sd-root");
     const persistDir = path.join(ROOT, "dist/persist");
 
@@ -422,7 +413,7 @@ async function main() {
     const sdBytes = totalBytes(path.join(artifact, "sdcard"));
     const sdMb = Math.round(sdBytes / (1024 * 1024));
 
-    fs.writeFileSync(path.join(artifact, "README.md"), readmeText(version, sdMb));
+    fs.writeFileSync(path.join(artifact, "README.md"), readmeText(version, sdMb, releasePin));
 
     const allFiles = walkFiles(artifact);
     const artifactBytes = totalBytes(artifact);
