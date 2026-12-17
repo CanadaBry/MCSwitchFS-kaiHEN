@@ -53,6 +53,22 @@ npm run send -- --save-logs <console-ip>
 
 Every log line lands in a timestamped file under `logs/`, and the command prints the file path before the run starts. Verbose summaries turn on automatically. Without `--save-logs`, the same send scrolls the log in the terminal.
 
+#### Install on-device persistence
+
+Once the chain builds, you can install persistence on the console itself: the upgraded bedROP runner tries the save's **kaiHEN (MCSwitchFS)** subpack first on every boot and runs part 1 directly from it — no PC needed. A missing or invalid image falls through to the normal network listener.
+
+Build the persist set (needs the bedrop checkout next to this repository), then deploy it:
+
+```bash
+node tools/overlay.mjs
+npm run persist:build
+npm run persist -- <console-ip>
+```
+
+The deploy streams four files to the runner, validates the whole set in RAM before any write, writes the data files first and the manifest last, and commits the save exactly once. When it finishes, fully restart Minecraft: the resource-pack slider defaults to **kaiHEN (MCSwitchFS)** (on-device mode); sliding to **Remote JS Loader (bedROP)** restores the plain network listener. Add `--dry-run` to the send to validate without writing anything.
+
+The pinned bedrop runner is verified by sha256 at build time; the deployed `main.js` stays byte-identical to the stock runner everywhere except the spliced save-first gate, and the runner's own listener code is never modified.
+
 #### Controls
 
 - **B** or **Cancel**: finish the current wave, clean up, then stop without starting more waves or attempts

@@ -58,7 +58,11 @@ fail-safe deploy). Behavior only — no code is ported from that project.
 
 The payload runs inside the bedROP Remote JS Loader and relies on the loader
 core it initializes (`sdk_base`, `call_rop`, memory helpers, logging, and the
-remote JavaScript transport).
+remote JavaScript transport). The persist build reads the pinned stock runner
+and pack manifest from a bedrop checkout next to this repository at build time
+and verifies them by sha256 + size; neither file is vendored here. The
+deployed `main.js` is that runner with an additive save-first gate spliced
+over one call site — everything else stays byte-identical.
 
 ## CivSwitch
 
