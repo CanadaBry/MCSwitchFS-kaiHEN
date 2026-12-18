@@ -29,20 +29,28 @@ Semi-untethered: install the persistent payload once over the network, then ever
 
 ---
 
-### Requirements
+### Usage
 
-- Node.js **20 or later** and npm
-- A Switch 2 with the bedROP Remote JS Loader running and reachable on the local network during the install
-- A microSD card in the console: the first chain run copies the HEN programs
-  and the shared libraries to it; later runs can skip staging
-- The pinned kaiHEN release next to the repository — fetch it with
-  `./build.sh fetch` (see [kaiHEN release pinning](#kaihen-release-pinning))
+To run kaiHEN, use the release artifact — no repository and no build.
+
+1. **Download** the release zip (`MCSwitchFS-kaiHEN-v<version>.zip`) from
+   the [releases page](https://github.com/CanadaBry/MCSwitchFS-kaiHEN/releases)
+   and unpack it anywhere.
+2. **Follow the `README.md` inside the zip** — it covers everything
+   end to end.
 
 ---
 
-### Usage
+### Build
 
-Install dependencies once from this repository:
+Build from source to change the chain or cut your own release. You need:
+
+- a bedrop checkout next to this repository — the persist build reads the
+  stock runner from it
+- the pinned kaiHEN release — `./build.sh fetch` (see
+  [kaiHEN release pinning](#kaihen-release-pinning))
+
+Install dependencies once:
 
 ```bash
 npm install
@@ -66,6 +74,26 @@ the two zips share is byte-identical (verified 2026-12-17 and recorded in the
 manifest). Bumping the release means editing the manifest (url + hashes
 together), re-running the full build, and re-proving on console. Upstream has
 already moved on (20261201.1 exists) — staying pinned is the point.
+
+#### Build and release
+
+`build.sh` is the one entry point for local builds:
+
+```bash
+./build.sh            # test build: loader + chain + SD tree + persist set
+./build.sh release    # test build + the release artifact (folder + zip)
+./build.sh check      # lint, style and tests
+./build.sh fetch      # fetch + verify the pinned kaiHEN release
+./build.sh clean      # remove dist/ and .build/
+```
+
+`./build.sh release` assembles the self-contained artifact under `dist/release/` — README.md, the `sdcard/` tree, the `persist/` set, the kaiHEN `licenses/` and the license texts — re-verifies the persist set against its marker, and zips it as `MCSwitchFS-kaiHEN-v<version>.zip` (deterministic bytes: same inputs, same zip). Upload that zip as the GitHub release asset. It needs the pinned kaiHEN release next to this repository (`./build.sh fetch`, see [kaiHEN release pinning](#kaihen-release-pinning)) and the bedrop checkout next to it for the persist build.
+
+---
+
+### Manual
+
+PC-side operations for working with the chain directly.
 
 #### Send a single run from the PC
 
@@ -95,20 +123,6 @@ The deploy streams four files to the runner, validates the whole set in RAM befo
 
 The pinned bedrop runner is verified by sha256 at build time; the deployed `main.js` stays byte-identical to the stock runner everywhere except the spliced save-first gate, and the runner's own listener code is never modified.
 
-#### Build and release
-
-`build.sh` is the one entry point for local builds:
-
-```bash
-./build.sh            # test build: loader + chain + SD tree + persist set
-./build.sh release    # test build + the release artifact (folder + zip)
-./build.sh check      # lint, style and tests
-./build.sh fetch      # fetch + verify the pinned kaiHEN release
-./build.sh clean      # remove dist/ and .build/
-```
-
-`./build.sh release` assembles the self-contained artifact under `dist/release/` — README.md, the `sdcard/` tree, the `persist/` set, the kaiHEN `licenses/` and the license texts — re-verifies the persist set against its marker, and zips it as `MCSwitchFS-kaiHEN-v<version>.zip` (deterministic bytes: same inputs, same zip). Upload that zip as the GitHub release asset. It needs the pinned kaiHEN release next to this repository (`./build.sh fetch`, see [kaiHEN release pinning](#kaihen-release-pinning)) and the bedrop checkout next to it for the persist build.
-
 #### Controls
 
 - **B** or **Cancel**: finish the current wave, clean up, then stop without starting more waves or attempts
@@ -116,9 +130,7 @@ The pinned bedrop runner is verified by sha256 at build time; the deployed `main
 
 These controls work while the exploit is running.
 
----
-
-### Booting kaiHEN
+#### Boot kaiHEN from the PC (launcher)
 
 `tools/kaihen.mjs` chains the FS access into a full [kaiHEN](https://github.com/ouncebrew/kaihen)
 boot. Once kaiHEN runs, holding R while opening a game starts hbmenu
