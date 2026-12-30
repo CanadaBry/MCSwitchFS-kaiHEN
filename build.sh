@@ -51,7 +51,7 @@ release_build() {
     test_build
 
     step "package the release artifact"
-    node tools/package-release.mjs
+    node tools/package-release.mjs --version 0.1.0-1.0.0
 
     step "release ready"
     echo "  upload dist/release/MCSwitchFS-kaiHEN-v*.zip as the release asset"

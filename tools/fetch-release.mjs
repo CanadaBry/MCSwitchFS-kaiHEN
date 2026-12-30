@@ -227,10 +227,126 @@ async function main() {
         console.log("extracted " + files + " files + " + dirs + " dirs to " + destDir);
     }
 
+    // The official ouncebrew release ships bootstrap.bin at the zip root,
+    // while the civswitch layout expects it at sdcard/kaihen/bin/bootstrap.bin.
+    // Promote the release's OWN bootstrap to that path BEFORE the civswitch
+    // overlay runs, so the native bootstrap wins over the overlay fallback
+    // copy (otherwise the overlay would ship the old 20261201 bootstrap).
+    {
+        const rootBootstrap = path.join(destDir, "bootstrap.bin");
+        const sdBinBootstrapEarly = path.join(destDir, "sdcard/kaihen/bin/bootstrap.bin");
+
+        if (fs.existsSync(rootBootstrap) && !fs.existsSync(sdBinBootstrapEarly)) {
+            fs.mkdirSync(path.dirname(sdBinBootstrapEarly), {recursive: true});
+            fs.copyFileSync(rootBootstrap, sdBinBootstrapEarly);
+            console.log("  promoted release bootstrap.bin -> sdcard/kaihen/bin/bootstrap.bin");
+        }
+    }
+
+    // Automatically overlay missing civswitchfs files from 20261201-civswitchfs
     const descriptor = path.join(destDir, "sdcard/kaihen/kaihen-civswitch.json");
+    const overlayFiles = [
+        "sdcard/kaihen/kaihen-civswitch.json",
+        "sdcard/kaihen/payload.js",
+        "sdcard/kaihen/bin/bootstrap.bin",
+        "kaihen/bin/bootstrap.bin"
+    ];
+
+    const missing = overlayFiles.filter(rel => !fs.existsSync(path.join(destDir, rel)));
+
+    if (missing.length > 0 && pin.civswitchOverlay) {
+        const oldDir = path.join(ROOT, "..", "kaiHEN-20261201-civswitchfs");
+        let overlayRoot = "";
+        let tempDir = "";
+
+        if (fs.existsSync(path.join(oldDir, "sdcard/kaihen/kaihen-civswitch.json"))) {
+            overlayRoot = oldDir;
+            console.log("overlaying civswitchfs files from " + oldDir);
+        } else {
+            const oldZipBuf = await ensureZip(pin.civswitchOverlay, cacheDir);
+            tempDir = path.join(cacheDir, "_overlay_tmp");
+            fs.rmSync(tempDir, {recursive: true, force: true});
+            fs.mkdirSync(tempDir, {recursive: true});
+            extractZip(oldZipBuf, tempDir);
+            overlayRoot = tempDir;
+            console.log("overlaying civswitchfs files from " + pin.civswitchOverlay.zipName);
+        }
+
+        for (const rel of missing) {
+            const src = path.join(overlayRoot, rel);
+            const dst = path.join(destDir, rel);
+
+            if (fs.existsSync(src)) {
+                fs.mkdirSync(path.dirname(dst), {recursive: true});
+                fs.copyFileSync(src, dst);
+                console.log("  copied " + rel);
+            }
+        }
+
+        if (tempDir !== "") {
+            fs.rmSync(tempDir, {recursive: true, force: true});
+        }
+    }
+
+    // Ensure sdcard/kaihen/bin/bootstrap.bin exists
+    const sdBinBootstrap = path.join(destDir, "sdcard/kaihen/bin/bootstrap.bin");
+    const rootBinBootstrap = path.join(destDir, "kaihen/bin/bootstrap.bin");
+    const sdBootstrap = path.join(destDir, "sdcard/kaihen/bootstrap.bin");
+
+    if (!fs.existsSync(sdBinBootstrap)) {
+        const srcBootstrap = fs.existsSync(rootBinBootstrap)
+            ? rootBinBootstrap
+            : (fs.existsSync(sdBootstrap) ? sdBootstrap : "");
+
+        if (srcBootstrap !== "") {
+            fs.mkdirSync(path.dirname(sdBinBootstrap), {recursive: true});
+            fs.copyFileSync(srcBootstrap, sdBinBootstrap);
+            console.log("  copied bootstrap.bin -> sdcard/kaihen/bin/bootstrap.bin");
+        }
+    }
 
     if (!fs.existsSync(descriptor)) {
         throw new Error("sanity check failed: " + descriptor + " missing after extraction");
+    }
+
+    // Sync file sizes (and sha256 if present) in kaihen-civswitch.json to match actual extracted files
+    const descObj = JSON.parse(fs.readFileSync(descriptor, "utf8"));
+    let updatedEntries = 0;
+
+    function syncFileEntry(entry) {
+        if (!entry || typeof entry !== "object") {
+            return;
+        }
+        const rel = entry.path || entry.file;
+        if (typeof rel === "string" && rel.startsWith("/")) {
+            const fullPath = path.join(destDir, "sdcard", rel.slice(1));
+            if (fs.existsSync(fullPath)) {
+                const buf = fs.readFileSync(fullPath);
+                if (typeof entry.size === "number" && entry.size !== buf.length) {
+                    entry.size = buf.length;
+                    updatedEntries++;
+                }
+                if (typeof entry.sha256 === "string") {
+                    const hash = sha256(buf);
+                    if (entry.sha256 !== hash) {
+                        entry.sha256 = hash;
+                    }
+                }
+            }
+        }
+        for (const value of Object.values(entry)) {
+            if (Array.isArray(value)) {
+                value.forEach(syncFileEntry);
+            } else if (value && typeof value === "object") {
+                syncFileEntry(value);
+            }
+        }
+    }
+
+    syncFileEntry(descObj);
+    if (updatedEntries > 0) {
+        fs.writeFileSync(descriptor, JSON.stringify(descObj, null, 2) + "\n");
+        console.log("  updated " + updatedEntries + " file entry size(s)/hash(es) in kaihen-civswitch.json");
     }
 
     console.log("release ready for stage-sd / package-release");
