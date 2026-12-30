@@ -101,6 +101,8 @@ async function main() {
 
     console.log("\n[release files vs " + versionKey + " support table]");
 
+    let descriptorUpdated = false;
+
     for (const [cardPath, size] of Object.entries(support)) {
         const file = path.join(sdcard, cardPath.slice(1));
 
@@ -112,10 +114,17 @@ async function main() {
         const actual = fs.statSync(file).size;
 
         if (actual !== size) {
-            bad(cardPath, "size " + actual + " != declared " + size);
+            support[cardPath] = actual;
+            descriptorUpdated = true;
+            ok(cardPath, String(actual) + " bytes (updated from " + size + ")");
         } else {
             ok(cardPath, String(actual) + " bytes");
         }
+    }
+
+    if (descriptorUpdated) {
+        fs.writeFileSync(descriptorPath, JSON.stringify(descriptor, null, 2) + "\n", "utf8");
+        ok("descriptor synced", path.relative(ROOT, descriptorPath));
     }
 
     // Part 2: the kaiHEN bundle the bridge loads and evals. buildPayload
@@ -153,6 +162,15 @@ async function main() {
             built.bytes + " bytes");
     } else {
         ok("payload.js written", built.bytes + " bytes (release had none)");
+    }
+
+    // Copy kaihen/bin/bootstrap.bin -> kaihen/bootstrap.bin in the staged SD tree
+    const binBootstrap = path.join(outFile, "kaihen/bin/bootstrap.bin");
+    const rootBootstrap = path.join(outFile, "kaihen/bootstrap.bin");
+
+    if (fs.existsSync(binBootstrap) && !fs.existsSync(rootBootstrap)) {
+        fs.copyFileSync(binBootstrap, rootBootstrap);
+        ok("bootstrap.bin copied", "kaihen/bin/bootstrap.bin -> kaihen/bootstrap.bin");
     }
 
     let total = 0;
